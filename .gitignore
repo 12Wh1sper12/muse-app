@@ -1,0 +1,42 @@
+# Secrets & local environment
+.env
+.env.*
+*.jks
+*.keystore
+*.p12
+*.pem
+key.properties
+local.properties
+
+# Local database & runtime outputs
+*.db
+*.sqlite
+*.sqlite3
+data/
+apk/
+*.log
+
+# Flutter
+app/build/
+app/.dart_tool/
+app/.flutter-plugins
+app/.flutter-plugins-dependencies
+app/.packages
+
+# IDE & editor
+.idea/
+.vscode/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local workspace scratch & tooling (not tracked in public repository)
+.local/
+.agents/
+.zcode/
+.yanagent/
+.codegraph/
+references/
+prototype/

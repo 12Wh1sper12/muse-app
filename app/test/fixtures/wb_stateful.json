@@ -1,0 +1,1 @@
+{"sticky": {"r1": ["st1"], "r2": ["st1"], "r3": ["st1"], "state": {"sticky": {"st1": 1}, "cooldown": {}, "msg_count": 3}}, "cooldown": {"r1": ["cd1"], "r2": ["cd1"], "r3": [], "state": {"sticky": {}, "cooldown": {"cd1": 1}, "msg_count": 3}}, "budget": {"uids": ["b3"], "count": 1}, "group_override": {"uids": ["g3", "g2"]}, "recursive": {"uids": ["rec1", "rec2"]}}

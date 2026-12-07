@@ -1,0 +1,62 @@
+# 仓库快照与模块索引
+
+动手改代码前按任务打开对应模块切片即可，跨模块或改动架构边界时同步阅读 [PROJECT_MAP.md](PROJECT_MAP.md) 与 [DESIGN.md](DESIGN.md)。
+
+## 当前技术快照
+
+| 项目 | 当前状态 |
+| --- | --- |
+| 应用版本 | `0.1.0+1`（`app/pubspec.yaml`、`app/lib/ui/settings/app_version.dart`） |
+| 持久化契约 | SQLite schema **v30** · JSON 备份格式 **6** · 便携资源封装 **1** · 有效历史 digest **v2** |
+| UI 视觉基线 | **V3.1** 全应用无边框深浅双主题（夜读墨色 / 晨雾稿纸），含冷启动 3 步引导清单 |
+| 生产入口 | `app/lib/main.dart` → `initializeBusinessRuntime()` → `MuseStartup` / `MuseApp` |
+| 核心防护 | 纯 Dart `core/` 门禁、纯展示 `ui/theme/` + `ui/components/` 门禁、POSIX `EINTR` SQLite 并发写重试 |
+| CI 工作流 | `.github/workflows/flutter_ci.yml`（whitespace 检查、架构边界检查、analyze、全量测试） |
+
+## 按任务最小读取路径
+
+源码位于 `app/lib/`，测试位于 `app/test/`。
+
+| 任务领域 | 核心源码入口 | 常用聚焦测试 |
+| --- | --- | --- |
+| V3.1 主题与纯展示组件 | `ui/theme/muse_tokens.dart`、`ui/muse_theme.dart`、`ui/components/` | `design_system_a1_test.dart` |
+| 启动、根壳与冷启动引导 | `main.dart`、`application/bootstrap.dart`、`application/workspace_queries.dart`、`application/cold_start_checklist.dart`、`ui/muse_app.dart`、`ui/library/workspace_tabs.dart`、`ui/library/cold_start_checklist_card.dart` | `workspace_queries_test.dart`、`cold_start_onboarding_f1_test.dart`、`v21_workspace_widget_test.dart` |
+| 书架与作品详情 | `api/novels.dart`、`api/library_contract.dart`、`application/novel_workspace.dart`、`ui/library/bookshelf_candidate_page.dart`、`ui/library/novel_detail_page.dart`、`ui/library/new_novel_page.dart` | `library_v31_visual_c_test.dart`、`library_character_phase2_test.dart`、`library_frontend_test.dart`、`bookshelf_candidate_test.dart` |
+| 角色卡与导入 | `core/cards.dart`、`core/card_art.dart`、`api/cards.dart`、`application/character_detail.dart`、`application/novel_characters.dart`、`ui/characters/` | `card_foundation_test.dart`、`characters_frontend_test.dart`、`worldbooks_characters_v31_e2_test.dart` |
+| 世界书与条目编辑/生成 | `core/worldbook.dart`、`core/worldbook_generation_protocol.dart`、`api/worldbooks.dart`、`api/worldbook_management.dart`、`api/worldbook_entry_editing.dart`、`application/worldbook_*.dart`、`ui/worldbooks/` | `worldbook_library_test.dart`、`worldbook_entry_editing_test.dart`、`worldbook_management_widget_test.dart`、`worldbooks_characters_v31_e2_test.dart` |
+| 聊天主链、排印与微交互 | `core/chat/narrative_parser.dart`、`application/chat_workspace.dart`、`application/chat_session.dart`、`ui/narrative/`、`ui/chat/{chat_page,chat_header,chat_reading_view,chat_composer,chat_message_actions,chat_story_lines_sheet,chat_tools_sheets}.dart` | `chat_v31_visual_b2_test.dart`、`chat_perf_structure_a2_b1_test.dart`、`chat_page_m1_test.dart`、`chat_workspace_test.dart`、`narrative_text_golden_test.dart` |
+| 聊天草稿、恢复与消息操作 | `core/chat/chat_recovery_identity.dart`、`core/chat/message_version_history.dart`、`application/chat_draft_*.dart`、`application/chat_recovery_store.dart`、`ui/chat/chat_draft_editor.dart`、`ui/chat/chat_message_editor.dart` | `chat_draft_persistence_test.dart`、`chat_restart_recovery_test.dart`、`chat_message_operations_test.dart`、`chat_swipe_test.dart`、`chat_ime_test.dart` |
+| 会话配置、故事线与群聊 | `api/sessions.dart`、`api/group_chat.dart`、`api/story_lines.dart`、`api/session_worldbooks.dart`、`application/chat_configuration.dart`、`ui/chat/chat_configuration_sheet.dart` | `chat_configuration_test.dart`、`chat_configuration_widget_test.dart`、`chat_story_line_switch_test.dart`、`group_versions_memory_test.dart` |
+| 作者后台、导演与状态 | `core/game_engine.dart`、`core/chat/{author_desk,director*,relationships,suspicion}.dart`、`core/state/`、`api/desk.dart`、`application/author_desk.dart`、`ui/chat/{chat_author_desk_page,chat_author_notes_sheet,chat_agent_summary_sheet}.dart` | `actor_state_test.dart`、`backstage_settings_v31_e1_test.dart`、`chat_author_notes_test.dart` |
+| Strict 隔离、Agent 绑定与回合协调 | `core/agent/`、`core/agent_binding.dart`、`core/session_contract.dart`、`core/session_model_overrides.dart`、`core/scoped_summary.dart`、`core/effective_history.dart`、`core/turn_*.dart`、`core/chat/{isolation,quarantine,strict_turn_models,reviewer}.dart`、`api/session_isolation.dart`、`api/agent_bindings.dart` | `acceptance/phase4a_session_isolation_test.dart`、`acceptance/phase2c_1_agent_binding_test.dart`、`acceptance/phase2c_2_model_turn_test.dart`、`agent_projection_acceptance_test.dart`、`effective_history_write_guard_test.dart` |
+| 独立写作台与写作助手 | `core/writing.dart`、`core/writing_agent*.dart`、`core/manuscript.dart`、`api/writing*.dart`、`application/writing_*.dart`、`ui/writing/` | `writing_v31_visual_d_test.dart`、`writing_workbench_phase1_test.dart`、`writing_body_api_test.dart`、`writing_agent_execution_test.dart`、`v21_writing_proposal_widget_test.dart` |
+| 模型服务、偏好与设置中心 | `core/llm/`、`core/services/`、`application/provider_settings.dart`、`application/{reading,theme}_preferences.dart`、`ui/settings/` | `provider_contract_test.dart`、`provider_settings_widget_test.dart`、`chat_settings_phase3_test.dart`、`settings_hub_test.dart`、`backstage_settings_v31_e1_test.dart` |
+| 备份、迁移与 SQLite 并发写 | `core/db/{app_database,tables,v26_schema,sqlite_busy_retry}.dart`、`core/backup_package.dart`、`api/backup*.dart`、`application/backup_transfer.dart`、`ui/settings/backup_page.dart` | `sqlite_busy_retry_test.dart`、`backup_test.dart`、`backup_package_test.dart`、`schema_batch_test.dart`、`acceptance/phase2c_3_migration_test.dart` |
+
+## 常用验证命令
+
+在 `app/` 目录下执行：
+
+```bash
+# 迭代期定向测试
+flutter test --no-pub test/<focused_file>.dart
+
+# 全量测试（含 VM service，用于导演日志相关用例）
+flutter test --no-pub --concurrency=4 --enable-vmservice --no-dds
+
+# 静态分析
+flutter analyze --no-pub --no-fatal-infos
+```
+
+在仓库根目录执行边界检查：
+
+```bash
+# core/ 零 Flutter 导入
+git grep -n "package:flutter/" -- app/lib/core/
+
+# ui/theme/ 与 ui/components/ 零业务层导入
+git grep -n -E "import ['\"](package:muse_app/|(\.\./)+)(api(\.dart|/)|business\.dart|models\.dart|application/|core/)" -- app/lib/ui/theme/ app/lib/ui/components/
+
+# 空白与冲突标记检查
+git diff --check
+```

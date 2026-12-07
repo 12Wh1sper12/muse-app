@@ -1,0 +1,20 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- d3 flavor only. Signature permission: the instrumentation APK can bind,
+         a differently signed package cannot. No intent-filter. -->
+    <permission
+        android:name="com.example.muse_app.permission.D3_CONTROL"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.example.muse_app.permission.D3_CONTROL" />
+
+    <application>
+        <service
+            android:name=".d3.D3MainWriterService"
+            android:exported="true"
+            android:permission="com.example.muse_app.permission.D3_CONTROL" />
+        <service
+            android:name=".d3.D3SideWriterService"
+            android:exported="true"
+            android:process=":d3"
+            android:permission="com.example.muse_app.permission.D3_CONTROL" />
+    </application>
+</manifest>

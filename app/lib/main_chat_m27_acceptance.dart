@@ -1,0 +1,312 @@
+// Synthetic M2-7 measurement entry only; no production entry imports this file.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:developer' as dev;
+import 'dart:io';
+import 'dart:math' as math;
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'api.dart';
+import 'application/chat_draft_file_store.dart';
+import 'application/chat_m27_fixture.dart';
+import 'application/chat_reading_preferences.dart';
+import 'application/chat_session.dart';
+import 'application/chat_workspace.dart';
+import 'core/engine.dart';
+import 'core/services/key_store.dart';
+import 'ui/chat/chat_frame_probe.dart';
+import 'ui/chat/chat_page.dart';
+import 'ui/chat/muse_chat_app.dart';
+
+final _host = GlobalKey<_HostState>();
+String _hash(String text) => sha256.convert(utf8.encode(text)).toString();
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final dir = await getApplicationDocumentsDirectory();
+  const dataset =
+      String.fromEnvironment('CHAT_M27_DATASET', defaultValue: 'before');
+  const suffix = dataset == 'before' ? '' : '${dataset}_';
+  final engine = await Engine.initForTesting(
+      filePath: p.join(dir.path, 'chat_m27_${suffix}acceptance.db'));
+  final api = ApiClient.forDatabase(engine.db);
+  final scenarios = await seedM27(api, engine.db);
+  final audit = File(p.join(dir.path, 'chat_m27_${suffix}http.jsonl'));
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  var chunk = 64, interval = 5, reply = m27OriginalEighty, requests = 0;
+  final wire = <Map<String, dynamic>>[];
+  server.listen((request) async {
+    final body = jsonDecode(await utf8.decoder.bind(request).join()) as Map;
+    final output = reply, size = chunk, delay = interval;
+    final event = <String, dynamic>{
+      'request': ++requests,
+      'model': body['model'],
+      'chars': output.length,
+      'sha256': _hash(output),
+      'chunk': size,
+      'interval_ms': delay,
+      'sent_chars': 0,
+      'chunks': 0,
+      'closed': false
+    };
+    wire.add(event);
+    final sw = Stopwatch()..start();
+    try {
+      request.response.headers.contentType =
+          ContentType('text', 'event-stream', charset: 'utf-8');
+      for (var i = 0; i < output.length; i += size) {
+        final token = output.substring(i, math.min(i + size, output.length));
+        request.response.write('data: ${jsonEncode({
+              'choices': [
+                {
+                  'delta': {'content': token}
+                }
+              ]
+            })}\n\n');
+        await request.response.flush();
+        event['sent_chars'] = i + token.length;
+        event['chunks'] = (event['chunks'] as int) + 1;
+        await Future<void>.delayed(Duration(milliseconds: delay));
+      }
+      request.response.write(
+          'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+      await request.response.close();
+    } catch (_) {
+      event['closed'] = true;
+    } finally {
+      event['duration_ms'] = sw.elapsedMilliseconds;
+      await audit.writeAsString('${jsonEncode(event)}\n',
+          mode: FileMode.append, flush: true);
+    }
+  });
+  await KeyStore.writeBaseUrl('m27local', 'http://127.0.0.1:${server.port}/v1');
+  // Synthetic provider key only, isolated from all existing providers.
+  await KeyStore.write('m27local', 'M27_SYNTHETIC_LOCAL_ONLY');
+  final readingFile = File(p.join(dir.path, 'chat_m27_${suffix}reading.json'));
+  final reading = ChatReadingPreferences(
+      key: 'chat_m27_reading',
+      read: () async =>
+          await readingFile.exists() ? readingFile.readAsString() : '',
+      write: (v) => readingFile.writeAsString(v, flush: true));
+  await reading.load();
+  final drafts =
+      ChatDraftFileStore(p.join(dir.path, 'chat_m27_${suffix}drafts'));
+  final timings = <List<int>>[];
+  var measuring = false;
+  SchedulerBinding.instance.addTimingsCallback((batch) {
+    if (measuring) {
+      for (final f in batch) {
+        if (timings.length < 60000) {
+          timings.add([
+            f.buildDuration.inMicroseconds,
+            f.rasterDuration.inMicroseconds,
+            f.totalSpan.inMicroseconds,
+            f.vsyncOverhead.inMicroseconds
+          ]);
+        }
+      }
+    }
+  });
+  ChatFrameProbe.install();
+  dev.registerExtension('ext.muse.m27.command', (_, args) async {
+    final host = _host.currentState!;
+    final op = args['op'];
+    final result = <String, dynamic>{
+      'op': op,
+      'mode': kProfileMode ? 'profile' : 'debug'
+    };
+    switch (op) {
+      case 'begin':
+        timings.clear();
+        ChatFrameProbe.counters.clear();
+        ChatFrameProbe.active = true;
+        measuring = true;
+      case 'end':
+        await Future<void>.delayed(const Duration(milliseconds: 160));
+        measuring = false;
+        ChatFrameProbe.active = false;
+        result.addAll({
+          'frames_us': List.of(timings),
+          'counts': Map.of(ChatFrameProbe.counters)
+        });
+      case 'open':
+        host.workspace?.suspend();
+        await host.workspace?.store?.flush();
+        final sw = Stopwatch()..start();
+        final sid = scenarios[args['scenario']]!;
+        final w = await ChatWorkspace.open(
+            api, sid, await api.getSessionMembers(sid),
+            versionHistory: MessageVersionHistory(engine.db),
+            draftStore: drafts,
+            gateway: args['full'] == 'true' ? M27HistoryGateway(api) : null);
+        result['load_us'] = sw.elapsedMicroseconds;
+        host.replace(w);
+        await SchedulerBinding.instance.endOfFrame;
+        result['first_frame_us'] = sw.elapsedMicroseconds;
+        result['messages'] = w.chat!.state.messages.length;
+      case 'close':
+        host.workspace?.suspend();
+        await host.workspace?.store?.flush();
+        host.replace(null);
+        await SchedulerBinding.instance.endOfFrame;
+      case 'scroll':
+        final c = host.scroll;
+        final sw = Stopwatch()..start();
+        final count = int.parse(args['count'] ?? '6');
+        for (var i = 0; i < count; i++) {
+          final target = i.isEven ? c.position.maxScrollExtent : 0.0;
+          await c.animateTo(target,
+              duration: const Duration(milliseconds: 450),
+              curve: Curves.linear);
+        }
+        result['elapsed_us'] = sw.elapsedMicroseconds;
+      case 'position':
+        final c = host.scroll;
+        c.jumpTo(args['where'] == 'latest'
+            ? c.position.maxScrollExtent
+            : double.parse(args['offset'] ?? '0'));
+        await SchedulerBinding.instance.endOfFrame;
+        result.addAll({
+          'pixels': c.position.pixels,
+          'extent': c.position.maxScrollExtent
+        });
+      case 'reading':
+        final sw = Stopwatch()..start();
+        await reading.save(ChatReadingValue(
+            factor: double.parse(args['factor'] ?? '1'),
+            plain: args['plain'] == 'true'));
+        await SchedulerBinding.instance.endOfFrame;
+        result['elapsed_us'] = sw.elapsedMicroseconds;
+      case 'stream':
+        chunk = int.parse(args['chunk'] ?? '64');
+        interval = int.parse(args['interval'] ?? '5');
+        reply = args['workload'] == 'paragraphs'
+            ? m27LongText(80)
+            : m27OriginalEighty;
+        host.workspace!.updateDraft('M27 controlled SSE ${requests + 1}');
+        unawaited(host.workspace!.send());
+      case 'stop':
+        host.workspace!.chat!.stop();
+      case 'auto':
+        host.workspace!.chat!.toggleAutoMode();
+      case 'draft':
+        final value =
+            args['text'] ?? List.filled(50, '中文长草稿，English。\n').join();
+        final sw = Stopwatch()..start();
+        host.workspace!.updateDraft(value);
+        await SchedulerBinding.instance.endOfFrame;
+        result.addAll({
+          'elapsed_us': sw.elapsedMicroseconds,
+          'sha256': _hash(host.workspace!.draft)
+        });
+      case 'line':
+        final lines = host.workspace!.chat!.state.storyLines;
+        await host.workspace!
+            .switchStoryLine(args['where'] == 'main' ? 'main' : lines.last.id);
+      case 'version':
+        final w = host.workspace!;
+        final m = w.chat!.state.messages.where((m) => m.groupId != null).last;
+        final target = int.parse(args['index'] ?? '0');
+        await w.chat!
+            .switchVersion(m, target - w.chat!.state.versionOf(m).index);
+      case 'projection':
+        final w = host.workspace!;
+        final rows = await (engine.db.select(engine.db.messages)
+              ..where((t) => t.sessionId.equals(w.chat!.sessionId)))
+            .get();
+        result['rows'] = rows
+            .map((r) => {
+                  'id': r.id,
+                  'line': r.storyLineId,
+                  'role': r.role,
+                  'character': r.characterId,
+                  'group': r.groupId,
+                  'version': r.version,
+                  'selected': r.isSelected,
+                  'chars': r.content.length,
+                  'sha256': _hash(r.content),
+                  'provenance': r.provenance
+                })
+            .toList();
+      case 'status':
+        final w = host.workspace;
+        result.addAll({
+          'scenarios': scenarios.keys.toList(),
+          'requests': requests,
+          'wire': wire,
+          'ready': w?.chat?.state.ready,
+          'busy': w?.chat?.state.busy,
+          'phase': w?.chat?.state.phase.name,
+          'auto': w?.chat?.state.autoMode,
+          'line': w?.chat?.state.storyLineId,
+          'error': w?.error,
+          'feedback': w?.chat?.state.feedback?.message,
+          'stream_chars': w?.chat?.state.streamingMessage?.content.length,
+          'last_chars': w?.chat?.state.messages.lastOrNull?.content.length,
+          'last_sha256':
+              w == null ? null : _hash(w.chat!.state.messages.last.content),
+          'draft_chars': w?.draft.length,
+          'draft_sha256': w == null ? null : _hash(w.draft),
+          'hz': View.of(host.context).display.refreshRate
+        });
+      default:
+        throw ArgumentError('Unknown M27 op: $op');
+    }
+    return dev.ServiceExtensionResponse.result(jsonEncode(result));
+  });
+  runApp(_Host(key: _host, api: api, reading: reading));
+}
+
+class _Host extends StatefulWidget {
+  final ApiClient api;
+  final ChatReadingPreferences reading;
+  const _Host({super.key, required this.api, required this.reading});
+  @override
+  State<_Host> createState() => _HostState();
+}
+
+class _HostState extends State<_Host> {
+  ChatWorkspace? workspace;
+  void replace(ChatWorkspace? w) {
+    final old = workspace;
+    setState(() => workspace = w);
+    if (old != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    }
+  }
+
+  ScrollController get scroll {
+    ScrollController? result;
+    void visit(Element e) {
+      if (e.widget case CustomScrollView(:final controller)) {
+        result = controller;
+      }
+      e.visitChildren(visit);
+    }
+
+    (context as Element).visitChildren(visit);
+    return result!;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Reuse exactly the production theme and actual ChatPage, no substitute UI.
+    final template = MuseChatApp(
+            api: widget.api,
+            versionHistory: MessageVersionHistory(Engine.instance.db))
+        .build(context) as MaterialApp;
+    return MaterialApp(
+        theme: template.theme,
+        debugShowCheckedModeBanner: false,
+        home: workspace == null
+            ? const Scaffold(body: Center(child: Text('M27 合成性能资料已就绪')))
+            : ChatPage(
+                key: ObjectKey(workspace),
+                workspace: workspace!,
+                readingPreferences: widget.reading));
+  }
+}

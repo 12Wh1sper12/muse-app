@@ -1,0 +1,54 @@
+# muse 架构图与模块边界
+
+改动跨多个子系统或涉及架构规则时先读本文件，按任务查找具体模块与测试见 [CONTEXT_INDEX.md](CONTEXT_INDEX.md)。
+
+```text
+Flutter UI（app/lib/ui/）
+  ├── theme/ & components/   纯展示主题与组件（严禁导入业务/数据层）
+  └── library/ chat/ writing/ characters/ worldbooks/ settings/ narrative/
+          │
+          ▼
+应用编排层（app/lib/business.dart + app/lib/application/）
+  工作区查询、会话/写作编排、草稿与恢复、Provider/偏好设置（零 Flutter UI 导入）
+          │
+          ▼
+本地业务边界（app/lib/api.dart + app/lib/api/）
+  作品、角色卡、世界书、会话/故事线、写作与提案、隔离管理、便携备份
+          │
+          ▼
+纯 Dart 核心引擎（app/lib/core/）
+  Drift SQLite（v30）、LLM SSE/协议、导演与状态、世界书、记忆与摘要、
+  Strict 隔离闸门、Turn Coordinator、Agent 投影与工具网关、KeyStore 抽象
+          │
+          ▼
+本机存储与外部服务（SQLite / 本地媒体资源 / 系统安全存储 / LLM HTTP API）
+```
+
+## 关键分层边界（由 CI 强制门禁）
+
+1. **纯 Dart 核心层（`app/lib/core/`）**
+   - 严禁导入 `package:flutter/`（CI `git grep` 门禁检查）。
+   - 负责数据持久化、迁移链、LLM 协议、世界书触发、记忆/摘要验源、回合协调、隔离与备份校验。
+   - `db/` 连接与 `services/key_store.dart` 通过平台插件适配系统目录和安全存储，业务测试支持纯内存数据库与可注入的 `KeyStoreBackend`（非敏感偏好已拆分至 `muse_prefs.json`）。
+
+2. **纯展示 UI 基础层（`app/lib/ui/theme/`、`app/lib/ui/components/`）**
+   - 严禁导入 `api.dart`、`api/`、`business.dart`、`models.dart`、`application/` 或 `core/`（CI 门禁检查）。
+   - 只消费值对象、枚举与回调，承载 V3.1 色彩/字阶/间距/动效 Token 与无边框基础原语。
+
+3. **应用编排层（`app/lib/application/`，经 `app/lib/business.dart` 导出）**
+   - 承接跨 API 流程、串行保存、取消/中断恢复、工作区变更监听（`WorkspaceQueries`）与页面视图投影。
+   - 不持有 Widget、BuildContext、滚动控制器、焦点或视觉样式。
+
+4. **本地业务边界（`app/lib/api.dart` + `app/lib/api/`）**
+   - 对外提供强类型数据契约与事务操作，所有写入经数据库事务与并发写重试（`runSqliteWriteTransaction`）保护。
+
+## 数据与协议不变量
+
+- **持久化版本**：SQLite physical schema **v30**、JSON 快照格式 **6**、便携资源封装 **1**。
+- **生成代码**：`app/lib/core/db/app_database.g.dart` 由 `build_runner` 生成，禁止手改；任何 schema 改动须同步维护迁移链、备份往返与迁移测试。
+- **启动链路**：`main.dart` → `initializeBusinessRuntime()`（`application/bootstrap.dart`）→ `MuseStartup` / `MuseApp`（`ui/muse_app.dart`），负责数据库初始化、偏好迁移、资源恢复与错误重试界面。
+- **视觉契约**：全应用遵循 [DESIGN.md](DESIGN.md)（V3.1 规范），长文排印与作者后台视角隔离不得破坏既有测试契约。
+- **核心协议文档**：
+  - 回合提交、记忆派生、备份证明与输出隔离见 [TURN_COMMIT_CONTRACT.md](TURN_COMMIT_CONTRACT.md)
+  - 每角色独立 Agent 与信息隔离设计见 [CHARACTER_AGENT_ISOLATION_DESIGN.md](CHARACTER_AGENT_ISOLATION_DESIGN.md)
+  - 物理 Schema 演进说明见 [V26_PHYSICAL_SCHEMA.md](V26_PHYSICAL_SCHEMA.md)

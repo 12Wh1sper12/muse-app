@@ -1,0 +1,51 @@
+name: Flutter CI
+
+on: [push, pull_request]
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Check whitespace and conflict markers
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          git diff --check
+          if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            git diff --check "$BASE_SHA" HEAD
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            git diff --check HEAD~1 HEAD
+          fi
+      - name: Check pure Dart core boundary
+        run: |
+          if git grep -n "package:flutter/" -- app/lib/core/; then
+            exit 1
+          else
+            status=$?
+            test "$status" -eq 1
+          fi
+      - name: Check pure UI theme and components boundary
+        run: |
+          if git grep -n -E "import ['\"](package:muse_app/|(\.\./)+)(api(\.dart|/)|business\.dart|models\.dart|application/|core/)" -- app/lib/ui/theme/ app/lib/ui/components/; then
+            exit 1
+          else
+            status=$?
+            test "$status" -eq 1
+          fi
+      - name: Resolve packages
+        working-directory: app
+        run: flutter pub get
+      - name: Analyze
+        working-directory: app
+        # Legacy info diagnostics are allowed, while warnings and errors fail CI.
+        run: flutter analyze --no-pub --no-fatal-infos
+      - name: Test
+        working-directory: app
+        run: flutter test --no-pub --concurrency=4 --enable-vmservice --no-dds

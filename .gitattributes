@@ -1,0 +1,14 @@
+# Normalize text files to LF in the repository for clean cross-platform diffs.
+* text=auto eol=lf
+*.bat text eol=crlf
+
+# Preserve golden images and bundled font assets byte-for-byte across platforms.
+app/test/goldens/** binary
+app/assets/fonts/** binary
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.otf binary
+*.ttf binary

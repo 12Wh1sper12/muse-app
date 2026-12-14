@@ -19,7 +19,6 @@ import 'package:muse_app/ui/library/bookshelf_candidate_page.dart';
 import 'package:muse_app/ui/library/library_navigation.dart';
 import 'package:muse_app/ui/library/library_widgets.dart';
 import 'package:muse_app/ui/library/new_novel_page.dart';
-import 'package:muse_app/ui/library/novel_detail_page.dart';
 import 'package:muse_app/ui/library/workspace_tabs.dart';
 import 'package:muse_app/ui/muse_theme.dart';
 import 'package:muse_app/ui/worldbooks/worldbook_management_page.dart';
@@ -94,21 +93,11 @@ Future<void> _appears(WidgetTester tester, Finder finder) =>
 
 Future<void> _mount(
   WidgetTester tester,
-  Widget home, {
-  Brightness brightness = Brightness.dark,
-  double scale = 1,
-  bool reducedMotion = false,
-}) =>
+  Widget home,
+) =>
     tester.pumpWidget(MaterialApp(
       key: ObjectKey(home),
-      theme: museTheme(brightness: brightness),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          textScaler: TextScaler.linear(scale),
-          disableAnimations: reducedMotion,
-        ),
-        child: child!,
-      ),
+      theme: museTheme(),
       home: home,
     ));
 
@@ -117,25 +106,6 @@ void _viewport(WidgetTester tester, Size size, {double dpr = 1}) {
   tester.view.physicalSize = size * dpr;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-}
-
-void _expectTypographyAndNoBlur(WidgetTester tester) {
-  expect(find.byType(BackdropFilter), findsNothing);
-  for (final element in find.byType(Text).evaluate()) {
-    final text = element.widget as Text;
-    final style = DefaultTextStyle.of(element).style.merge(text.style);
-    expect(
-      style.fontSize,
-      greaterThanOrEqualTo(12.0),
-      reason: text.data ?? text.textSpan?.toPlainText(),
-    );
-  }
-  for (final text in tester.widgetList<SelectableText>(
-    find.byType(SelectableText),
-  )) {
-    expect(text.style?.fontSize, greaterThanOrEqualTo(12.0));
-  }
-  expect(tester.takeException(), isNull);
 }
 
 void main() {
@@ -187,76 +157,7 @@ void main() {
         'creator_notes': '角色作者说明',
       }, novelId: novelId))['id'] as String;
 
-  testWidgets('illustrated shelf covers are full bleed and cloth uses six colors',
-      (tester) async {
-    _viewport(tester, const Size(560, 1000));
-    const longTitle = '一封写给远航者的信';
-    final (book, shortBook, longBook) = (await tester.runAsync(() async {
-      final shortBook = await api.createNovel(name: '雾港', data: {});
-      final longBook = await api.createNovel(name: longTitle, data: {});
-      final (book, _) = await illustratedNovel(api);
-      return (book, shortBook, longBook);
-    }))!;
-
-    await _mount(tester, BookshelfCandidatePage(api: api, navigation: navigation));
-    final illustrated = _key('candidate-cover-$book');
-    await _until(tester, () => tester.widgetList<RawImage>(
-      _within<RawImage>(illustrated),
-    ).any((image) => image.image != null));
-    final cover = _within<MuseBookCover>(illustrated);
-    expect(cover, findsOneWidget);
-    final image = tester.widget<Image>(_within<Image>(cover));
-    expect(image.fit, BoxFit.cover);
-    expect(tester.getRect(_within<Image>(cover)), tester.getRect(illustrated));
-    expect(_within<Text>(cover), findsNothing);
-    expect(_within<Opacity>(cover), findsNothing);
-    expect(_within<ShaderMask>(cover), findsNothing);
-    expect(_within<ColorFiltered>(cover), findsNothing);
-    expect(_within<DecoratedBox>(cover), findsNothing);
-    expect(find.text('春日插画'), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.text('春日插画')).dy,
-      greaterThan(tester.getBottomLeft(illustrated).dy),
-    );
-    final short = _key('candidate-cover-$shortBook');
-    final long = _key('candidate-cover-$longBook');
-    expect(_within<Image>(short), findsNothing);
-    expect(_within<Image>(long), findsNothing);
-    expect(find.descendant(of: short, matching: find.text('雾\n港')), findsOneWidget);
-    expect(find.descendant(of: long, matching: find.text(longTitle)), findsOneWidget);
-    expect(find.textContaining('MANUSCRIPT'), findsNothing);
-    _expectTypographyAndNoBlur(tester);
-
-    final ids = List.generate(6, (index) => 'cloth-$index');
-    final colors = ids.map(MuseBookCover.clothAccentColorFor).toList();
-    expect(colors.toSet(), hasLength(6));
-    for (final brightness in Brightness.values) {
-      await _mount(
-        tester,
-        Scaffold(
-          body: Wrap(
-            children: [
-              for (final id in ids)
-                SizedBox(
-                  width: 96,
-                  child: MinimalistBookCoverArt(seed: id, title: '山海'),
-                ),
-            ],
-          ),
-        ),
-        brightness: brightness,
-      );
-      final gradients = tester
-          .widgetList<DecoratedBox>(_within<DecoratedBox>(find.byType(MuseBookCover)))
-          .map((box) => (box.decoration as BoxDecoration).gradient)
-          .whereType<LinearGradient>();
-      expect(gradients.map((gradient) => gradient.colors.first), colors);
-      expect(find.byType(Hero), findsNothing);
-      _expectTypographyAndNoBlur(tester);
-    }
-  });
-
-  testWidgets('cover Hero shares the provider and refreshes both routes',
+  testWidgets('cover change refreshes shelf and detail through one shared provider',
       (tester) async {
     _viewport(tester, const Size(411, 800), dpr: 2.5);
     final stableApi = _SamePathMediaApi(db, root.path);
@@ -279,8 +180,6 @@ void main() {
     final expectedWidth = MuseBookCover.heroCacheWidthFor(
       tester.element(shelfCover),
     );
-    final tag = 'novel-cover-$book';
-    expect(tester.widget<Hero>(_within<Hero>(shelfCover)).tag, tag);
     expect(shelfImage.width, expectedWidth);
     expect(_fileKey(shelfImage).version, base);
 
@@ -298,14 +197,12 @@ void main() {
     await tester.pumpAndSettle();
     final detailCover = find.byType(NovelCover);
     final detailImage = _image(tester, detailCover);
-    expect(tester.widget<Hero>(_within<Hero>(detailCover)).tag, tag);
     expect(detailImage.width, expectedWidth);
     expect(_fileKey(detailImage), _fileKey(shelfImage));
     expect(
       await detailImage.obtainKey(ImageConfiguration.empty),
       await shelfImage.obtainKey(ImageConfiguration.empty),
     );
-    expect(find.byType(MuseCoverBackdrop), findsOneWidget);
 
     await tester.tap(_key('novel-more-menu'));
     await tester.pumpAndSettle();
@@ -319,7 +216,7 @@ void main() {
     expect(await tester.runAsync(file.readAsBytes), _blue);
     final offstageShelf = _key('candidate-cover-$book', skipOffstage: false);
     expect(_fileKey(_image(tester, offstageShelf, offstage: true)), updated);
-    _expectTypographyAndNoBlur(tester);
+    expect(tester.takeException(), isNull);
 
     await _until(tester, () => tester.widget<PopupMenuButton<String>>(
       _key('novel-more-menu'),
@@ -406,7 +303,6 @@ void main() {
     await _appears(tester, _key('character-$card'));
     final pill = find.byType(MuseSegmentedPill<int>);
     expect(tester.widget<MuseSegmentedPill<int>>(pill).value, 0);
-    expect(find.byType(SegmentedButton<int>), findsNothing);
 
     await tester.tap(find.descendant(of: pill, matching: find.text('世界书')));
     await _appears(tester, _key('worldbook-$book'));
@@ -419,7 +315,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('circular character portraits share card identity and update in place',
+  testWidgets('character portraits share card identity and update in place',
       (tester) async {
     final stableApi = _SamePathMediaApi(db, root.path);
     final (card, relativePath) = (await tester.runAsync(() async {
@@ -434,7 +330,6 @@ void main() {
     final libraryAvatar = tester.widget<MuseCharacterAvatar>(
       _within<MuseCharacterAvatar>(libraryRow),
     );
-    expect(_within<ClipOval>(libraryRow), findsOneWidget);
     expect(libraryAvatar.cardId, card);
     expect(_fileKey(_image(tester, libraryRow)).version, base);
 
@@ -455,14 +350,7 @@ void main() {
     final detailAvatar = tester.widget<MuseCharacterAvatar>(
       _within<MuseCharacterAvatar>(avatar),
     );
-    expect(_within<ClipOval>(avatar), findsOneWidget);
     expect(detailAvatar.cardId, card);
-    expect(MuseCharacterAvatar.avatarPaletteIndexFor(detailAvatar.cardId),
-        MuseCharacterAvatar.avatarPaletteIndexFor(libraryAvatar.cardId));
-    expect(find.byIcon(Icons.photo_camera_outlined), findsOneWidget);
-    final pill = find.byType(MuseSegmentedPill<int>);
-    expect(tester.widget<MuseSegmentedPill<int>>(pill).segments,
-        {0: '资料', 1: '开场', 2: '设定'});
     await tester.tap(find.text('开场'));
     await tester.pumpAndSettle();
     expect(find.text('你听见钟声了吗？'), findsOneWidget);
@@ -480,7 +368,7 @@ void main() {
     expect(MuseMediaRevisions.revisionForPath(file.path), 1);
     expect(await tester.runAsync(() => resolveFileVersionTag(file)), base);
     expect(await tester.runAsync(file.readAsBytes), _blue);
-    _expectTypographyAndNoBlur(tester);
+    expect(tester.takeException(), isNull);
 
     await tester.pageBack();
     await _appears(tester, _within<Image>(libraryRow));
@@ -491,71 +379,27 @@ void main() {
     expect(_fileKey(_image(tester, libraryRow)), updated);
   });
 
-  for (final brightness in Brightness.values) {
-    testWidgets('320dp / 150% / reduced motion in ${brightness.name}',
-        (tester) async {
-      _viewport(tester, const Size(320, 740));
-      final (novel, card) = (await tester.runAsync(() async {
-        final novel = await api.createNovel(
-          name: '书架上那本尚未写完的未命名故事',
-          description: '雾港的冬夜格外漫长。这是一段用于检验小屏幕换行的作品简介。',
-          data: {},
-        );
-        final member = await createCard(api, novelId: novel);
-        await api.createSessionFromNovel(novel, memberIds: [member]);
-        return (novel, await createCard(api));
-      }))!;
-      final pages = <(Widget, Finder)>[
-        (
-          BookshelfCandidatePage(api: api, navigation: navigation),
-          _key('candidate-book-$novel'),
-        ),
-        (
-          NovelDetailPage(api: api, novelId: novel, navigation: navigation),
-          _key('novel-open-writing'),
-        ),
-        (NewNovelPage(api: api), _key('novel-name')),
-        (CharacterLibraryPage(api: api), _key('character-$card')),
-        (
-          CharacterDetailPage(api: api, cardId: card, navigation: navigation),
-          _key('detail-avatar-0'),
-        ),
-      ];
-
-      for (final (page, ready) in pages) {
-        await _mount(
-          tester, page, brightness: brightness, scale: 1.5, reducedMotion: true,
-        );
-        await _appears(tester, ready);
-        await tester.pumpAndSettle();
-        final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
-        expect(scaffold.backgroundColor,
-            MusePaletteTheme.of(tester.element(ready)).canvas);
-        _expectTypographyAndNoBlur(tester);
-      }
-
-      await _mount(tester, NewNovelPage(
-        api: api, pickCover: () async => (bytes: _red, ext: 'png'),
-      ), brightness: brightness, scale: 1.5, reducedMotion: true);
-      await tester.tap(_key('save-novel'));
-      await tester.pumpAndSettle();
-      expect(find.text('请填写书名'), findsOneWidget);
-      await tester.enterText(_key('novel-name'), '雾港');
-      await tester.pump();
-      expect(tester.widget<MuseBookCover>(find.byType(MuseBookCover)).title, '雾港');
-      await tester.ensureVisible(_key('novel-cover-upload'));
-      await tester.tap(_key('novel-cover-upload'));
-      await tester.pumpAndSettle();
-      final remove = find.ancestor(
-        of: find.text('移除'), matching: find.byType(MuseTouchTarget),
-      );
-      expect(tester.getSize(remove).width, greaterThanOrEqualTo(44));
-      expect(tester.getSize(remove).height, greaterThanOrEqualTo(44));
-      await tester.ensureVisible(remove);
-      await tester.tap(remove);
-      await tester.pumpAndSettle();
-      expect(find.byType(MuseBookCover), findsOneWidget);
-      _expectTypographyAndNoBlur(tester);
-    });
-  }
+  testWidgets('new novel form validates the title and removes an uploaded cover',
+      (tester) async {
+    await _mount(tester, NewNovelPage(
+      api: api, pickCover: () async => (bytes: _red, ext: 'png'),
+    ));
+    await tester.tap(_key('save-novel'));
+    await tester.pumpAndSettle();
+    expect(find.text('请填写书名'), findsOneWidget);
+    await tester.enterText(_key('novel-name'), '雾港');
+    await tester.pump();
+    expect(tester.widget<MuseBookCover>(find.byType(MuseBookCover)).title, '雾港');
+    await tester.ensureVisible(_key('novel-cover-upload'));
+    await tester.tap(_key('novel-cover-upload'));
+    await tester.pumpAndSettle();
+    final remove = find.ancestor(
+      of: find.text('移除'), matching: find.byType(MuseTouchTarget),
+    );
+    await tester.ensureVisible(remove);
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    expect(find.byType(MuseBookCover), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

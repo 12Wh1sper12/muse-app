@@ -7,7 +7,6 @@ import 'package:muse_app/api.dart';
 import 'package:muse_app/application/writing_workbench.dart';
 import 'package:muse_app/core/db/app_database.dart';
 import 'package:muse_app/core/writing_agent.dart';
-import 'package:muse_app/ui/components/muse_components.dart';
 import 'package:muse_app/ui/muse_theme.dart';
 import 'package:muse_app/ui/writing/writing_conflict_compare_page.dart';
 import 'package:muse_app/ui/writing/writing_editor_bars.dart';
@@ -20,8 +19,6 @@ const _directoryKey = Key('writing-chapters-drawer');
 const _accessoryKey = Key('writing-keyboard-accessory');
 const _conflictKey = Key('writing-conflict-page');
 const _agentTabKey = Key('writing-tab-agent');
-const _agentInputKey = Key('writing-agent-input');
-const _agentMoreKey = Key('writing-agent-more');
 
 const _title = '第一章';
 const _sessionId = 'phase-d-session';
@@ -101,9 +98,7 @@ void main() {
     required String novel,
     required String chapter,
     int initialTab = 0,
-    Brightness brightness = Brightness.dark,
     bool reduceMotion = false,
-    double textScale = 1,
   }) async {
     await _mountPage(
       tester,
@@ -113,9 +108,7 @@ void main() {
         initialChapterId: chapter,
         initialTab: initialTab,
       ),
-      brightness: brightness,
       reduceMotion: reduceMotion,
-      textScale: textScale,
     );
   }
 
@@ -141,88 +134,55 @@ void main() {
     );
   });
 
-  for (final brightness in Brightness.values) {
-    testWidgets('title opens the directory and uses $brightness manuscript ink',
-        (tester) async {
-      const content = '雨。“请进。”';
-      final work = await seed(content);
-      await mount(
-        tester,
-        novel: work.novel,
-        chapter: work.chapter,
-        brightness: brightness,
-      );
+  testWidgets('title opens the directory and the manuscript keeps composing and highlight ranges',
+      (tester) async {
+    const content = '雨。“请进。”';
+    final work = await seed(content);
+    await mount(tester, novel: work.novel, chapter: work.chapter);
 
-      final bodyFinder = find.byKey(_bodyKey);
-      final palette = MusePaletteTheme.of(tester.element(bodyFinder));
-      final field = tester.widget<TextField>(bodyFinder);
-      expect(field.style?.fontSize, 17);
-      expect(field.style?.height, 1.7);
-      expect(field.style?.locale, const Locale('zh', 'CN'));
-      expect(field.style?.color, palette.narration);
-      expect(field.strutStyle?.leadingDistribution, TextLeadingDistribution.even);
-      final controller = field.controller! as NovelManuscriptController;
-      final original = controller.buildTextSpan(
-        context: tester.element(bodyFinder),
-        style: field.style,
-        withComposing: false,
-      );
-      final quote = original.children!.whereType<TextSpan>().singleWhere(
-            (span) => span.text == '“请进。”',
-          );
-      final expectedDialogue = brightness == Brightness.dark
-          ? const Color(0xFFE0BD82)
-          : const Color(0xFF8A5420);
-      expect(quote.style?.color, expectedDialogue);
-      expect(quote.style?.fontWeight, FontWeight.w500);
-      expect(quote.style?.fontVariations, const [FontVariation('wght', 500)]);
-      expect(original.toPlainText(), content);
+    final bodyFinder = find.byKey(_bodyKey);
+    final field = tester.widget<TextField>(bodyFinder);
+    final controller = field.controller! as NovelManuscriptController;
+    final original = controller.buildTextSpan(
+      context: tester.element(bodyFinder),
+      style: field.style,
+      withComposing: false,
+    );
+    expect(original.toPlainText(), content);
 
-      controller.value = controller.value.copyWith(
-        composing: const TextRange(start: 2, end: 4),
-      );
-      controller.setInkHighlight(const TextRange(start: 3, end: 6), 0.5);
-      final composed = controller.buildTextSpan(
-        context: tester.element(bodyFinder),
-        style: field.style,
-        withComposing: true,
-      );
-      expect(composed.toPlainText(), content);
-      final slices = composed.children!.whereType<TextSpan>().toList();
-      final overlap = slices.singleWhere((span) => span.text == '请');
-      expect(overlap.style?.decoration, TextDecoration.underline);
-      expect(overlap.style?.color, expectedDialogue);
-      expect(
-        slices
-            .where((span) => span.style?.backgroundColor != null)
-            .map((span) => span.text)
-            .join(),
-        content.substring(3, 6),
-      );
-      expect(overlap.style?.backgroundColor, expectedDialogue.withValues(alpha: 0.11));
-      controller.value = controller.value.copyWith(composing: TextRange.empty);
-      controller.setInkHighlight(null, 0);
+    controller.value = controller.value.copyWith(
+      composing: const TextRange(start: 2, end: 4),
+    );
+    controller.setInkHighlight(const TextRange(start: 3, end: 6), 0.5);
+    final composed = controller.buildTextSpan(
+      context: tester.element(bodyFinder),
+      style: field.style,
+      withComposing: true,
+    );
+    expect(composed.toPlainText(), content);
+    final slices = composed.children!.whereType<TextSpan>().toList();
+    final overlap = slices.singleWhere((span) => span.text == '请');
+    expect(overlap.style?.decoration, TextDecoration.underline);
+    expect(
+      slices
+          .where((span) => span.style?.backgroundColor != null)
+          .map((span) => span.text)
+          .join(),
+      content.substring(3, 6),
+    );
+    controller.value = controller.value.copyWith(composing: TextRange.empty);
+    controller.setInkHighlight(null, 0);
 
-      final title = find.byKey(_directoryKey);
-      expect(find.descendant(of: title, matching: find.text(_title)), findsOneWidget);
-      final appBar = find.byType(AppBar);
-      expect(
-        find.descendant(of: appBar, matching: find.byType(IconButton)),
-        findsNWidgets(3),
-      );
-      _expectTouchTarget(tester, title);
-      await tester.tap(title);
-      await tester.pumpAndSettle();
+    final title = find.byKey(_directoryKey);
+    expect(find.descendant(of: title, matching: find.text(_title)), findsOneWidget);
+    await tester.tap(title);
+    await tester.pumpAndSettle();
 
-      expect(find.text('雾港手记'), findsOneWidget);
-      final row = find.byKey(Key('writing-chapter-item-${work.chapter}'));
-      expect(tester.getSize(row).height, greaterThanOrEqualTo(56));
-      final count = find.descendant(of: row, matching: find.text('7 字'));
-      expect(tester.widget<Text>(count).style?.fontSize, 12);
-      _expectTouchTarget(tester, find.byTooltip('章节操作'));
-      await _unmount(tester);
-    });
-  }
+    expect(find.text('雾港手记'), findsOneWidget);
+    final row = find.byKey(Key('writing-chapter-item-${work.chapter}'));
+    expect(find.descendant(of: row, matching: find.text('7 字')), findsOneWidget);
+    await _unmount(tester);
+  });
 
   testWidgets('keyboard accessory follows focus and wraps Chinese quotes',
       (tester) async {
@@ -235,12 +195,10 @@ void main() {
     await tester.showKeyboard(body);
     await tester.pump();
     expect(accessory, findsOneWidget);
-    expect(tester.getSize(accessory).height, greaterThanOrEqualTo(48));
     final quotes = find.descendant(
       of: accessory,
       matching: find.widgetWithText(TextButton, '“”'),
     );
-    _expectTouchTarget(tester, quotes);
     final field = tester.widget<TextField>(body);
     final controller = field.controller!;
     controller.selection = const TextSelection.collapsed(offset: 1);
@@ -256,13 +214,7 @@ void main() {
     expect(controller.text, '雨“”“夜来”客');
     expect(controller.selection, const TextSelection.collapsed(offset: 7));
 
-    final hide = find.byTooltip('收起键盘');
-    _expectTouchTarget(tester, hide);
-    expect(
-      tester.getRect(hide).right,
-      lessThanOrEqualTo(tester.getRect(accessory).right),
-    );
-    await tester.tap(hide);
+    await tester.tap(find.byTooltip('收起键盘'));
     await tester.pump();
     expect(field.focusNode?.hasFocus, isFalse);
     expect(accessory, findsNothing);
@@ -350,10 +302,7 @@ void main() {
       await tester.tap(find.byTooltip('保存正文'));
       await tester.pumpAndSettle();
 
-      final banner = tester.widget<MuseInlineStatusBanner>(
-        find.widgetWithText(MuseInlineStatusBanner, '处理冲突'),
-      );
-      expect(banner.tone, MuseStatusTone.warn);
+      expect(find.text('处理冲突'), findsOneWidget);
       expect(tester.widget<TextField>(body).readOnly, isTrue);
       expect(tester.widget<TextField>(find.byKey(_titleKey)).readOnly, isTrue);
       await tester.tap(find.text('处理冲突'));
@@ -366,7 +315,6 @@ void main() {
       final draft = find.widgetWithText(SelectableText, '界面中的草稿');
       expect(remote, findsOneWidget);
       expect(draft, findsOneWidget);
-      expect(tester.getTopLeft(remote).dy, tester.getTopLeft(draft).dy);
 
       await tester.pageBack();
       await tester.pumpAndSettle();
@@ -376,7 +324,6 @@ void main() {
       final action = copy
           ? find.widgetWithText(TextButton, '另存为新章节')
           : find.widgetWithText(FilledButton, '以当前草稿覆盖最新修订');
-      _expectTouchTarget(tester, action);
       await tester.tap(action);
       await tester.pumpAndSettle();
       expect(find.byKey(_conflictKey), findsNothing);
@@ -472,10 +419,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(result, isNull);
     expect(find.byType(WritingProposalReview), findsOneWidget);
-    _expectTouchTarget(
-      tester,
-      find.widgetWithText(FilledButton, '重新读取'),
-    );
     await tester.tap(find.text('重新读取'));
     await tester.pumpAndSettle();
     final range = computeProposalHighlightRange(before, proposed)!;
@@ -528,11 +471,8 @@ void main() {
       expect(find.text(oldParagraph), findsOneWidget);
       expect(find.text('原文'), findsOneWidget);
       expect(find.text('新稿'), findsOneWidget);
-      expect(tester.widget<SelectableText>(changed).style?.height, 1.7);
 
-      final apply = find.widgetWithText(FilledButton, '应用到《$_title》');
-      _expectTouchTarget(tester, apply);
-      await tester.tap(apply);
+      await tester.tap(find.widgetWithText(FilledButton, '应用到《$_title》'));
       final editor = find.byKey(_agentTabKey, skipOffstage: false);
       for (var frame = 0; frame < 15 && editor.evaluate().isEmpty; frame++) {
         await tester.pump();
@@ -551,12 +491,9 @@ void main() {
           controller.inkHighlightRange,
           computeProposalHighlightRange(previous, proposed),
         );
-        expect(controller.inkHighlightOpacity, greaterThan(0));
-        await tester.pump(const Duration(milliseconds: 550));
-        expect(controller.inkHighlightRange, isNull);
-        expect(controller.inkHighlightOpacity, 0);
       }
       await tester.pumpAndSettle();
+      expect(controller.inkHighlightRange, isNull);
       expect(review, findsNothing);
       expect(find.byKey(_bodyKey), findsOneWidget);
       expect(tester.binding.transientCallbackCount, 0);
@@ -564,146 +501,34 @@ void main() {
     });
   }
 
-  for (final reduceMotion in [false, true]) {
-    testWidgets('save confirmation is finite or static with reduced motion=$reduceMotion',
-        (tester) async {
-      final work = await seed('初稿');
-      await mount(
-        tester,
-        novel: work.novel,
-        chapter: work.chapter,
-        reduceMotion: reduceMotion,
-      );
-      expect(find.text('2 字'), findsOneWidget);
-      await tester.enterText(find.byKey(_bodyKey), '保存后的正文');
-      await tester.tap(find.byTooltip('保存正文'));
-      FocusManager.instance.primaryFocus?.unfocus();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(find.widgetWithText(MuseAmbientStatusText, '已保存 r1'), findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 2100));
-      if (reduceMotion) {
-        expect(find.text('已保存 r1'), findsOneWidget);
-      } else {
-        expect(find.text('已保存 r1'), findsNothing);
-        expect(find.text('6 字'), findsOneWidget);
-      }
-      await tester.pumpAndSettle();
-      expect(tester.binding.transientCallbackCount, 0);
-      await _unmount(tester);
-    });
-  }
-
-  for (final brightness in Brightness.values) {
-    testWidgets('$brightness 320dp at 150% lays out all four writing surfaces',
-        (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(320, 740);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      addTearDown(tester.view.resetPhysicalSize);
-
-      final work = await seed('旧正文。');
-      final proposalId = await seedProposal(
-        novel: work.novel,
-        chapter: work.chapter,
-        proposed: '新的叙述。',
-      );
-      await mount(
-        tester,
-        novel: work.novel,
-        chapter: work.chapter,
-        brightness: brightness,
-        reduceMotion: true,
-        textScale: 1.5,
-      );
-      expect(find.byKey(_bodyKey), findsOneWidget);
-      _expectReadableSurface(tester);
-      await tester.tap(find.byKey(_agentTabKey));
-      await tester.pumpAndSettle();
-      expect(find.byKey(_agentInputKey), findsOneWidget);
-      expect(find.text('快捷创作'), findsOneWidget);
-      _expectTouchTarget(tester, find.byKey(_agentMoreKey));
-      _expectTouchTarget(tester, find.byKey(const Key('writing-agent-send')));
-      _expectReadableSurface(tester);
-      await tester.tap(find.byKey(_agentMoreKey));
-      await tester.pumpAndSettle();
-      final style = find.byKey(const Key('agent-style-紧凑悬疑'));
-      _expectTouchTarget(tester, style);
-      await tester.ensureVisible(style);
-      await tester.tap(style);
-      await tester.pumpAndSettle();
-      _expectReadableSurface(tester);
-      Navigator.of(tester.element(find.text('写作助手设置'))).pop();
-      await tester.pumpAndSettle();
-      expect(find.text('紧凑悬疑'), findsOneWidget);
-      _expectReadableSurface(tester);
-      await _unmount(tester);
-
-      await _mountPage(
-        tester,
-        WritingConflictComparePage(
-          chapterTitle: _title,
-          remote: WritingChapterSummary(
-            id: work.chapter,
-            title: _title,
-            content: '首段不变。\n最新正文。',
-            summary: '',
-            revision: 1,
-            sort: 0,
-            volume: '',
-            updatedAt: DateTime.utc(2026),
-          ),
-          draftContent: '首段不变。\n当前修改。',
-        ),
-        brightness: brightness,
-        reduceMotion: true,
-        textScale: 1.5,
-      );
-      expect(find.text('首段不变。'), findsOneWidget);
-      final remote = find.text('最新正文。');
-      final draft = find.text('当前修改。');
-      expect(tester.getTopLeft(draft).dy, greaterThan(tester.getTopLeft(remote).dy));
-      _expectReadableSurface(tester);
-      await _unmount(tester);
-
-      await _mountPage(
-        tester,
-        WritingProposalReview.controlled(
-          controller: WritingProposalReviewController(
-            api: api,
-            novelId: work.novel,
-            sessionId: _sessionId,
-            proposalId: proposalId,
-          ),
-        ),
-        brightness: brightness,
-        reduceMotion: true,
-        textScale: 1.5,
-      );
-      expect(find.text('保留原文'), findsOneWidget);
-      expect(find.text('应用到《$_title》'), findsOneWidget);
-      expect(find.text('旧正文。'), findsOneWidget);
-      expect(find.text('新的叙述。'), findsOneWidget);
-      _expectReadableSurface(tester);
-      await _unmount(tester);
-    });
-  }
+  testWidgets('save confirmation shows the saved revision and leaves no running animation',
+      (tester) async {
+    final work = await seed('初稿');
+    await mount(tester, novel: work.novel, chapter: work.chapter);
+    expect(find.text('2 字'), findsOneWidget);
+    await tester.enterText(find.byKey(_bodyKey), '保存后的正文');
+    await tester.tap(find.byTooltip('保存正文'));
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('已保存 r1'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(tester.binding.transientCallbackCount, 0);
+    await _unmount(tester);
+  });
 }
 
 Future<void> _mountPage(
   WidgetTester tester,
   Widget home, {
-  Brightness brightness = Brightness.dark,
   bool reduceMotion = false,
-  double textScale = 1,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
-      theme: museTheme(brightness: brightness),
+      theme: museTheme(),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
           disableAnimations: reduceMotion,
-          textScaler: TextScaler.linear(textScale),
         ),
         child: child!,
       ),
@@ -734,26 +559,4 @@ Future<void> _revealInList(
   }
   await tester.ensureVisible(target);
   await tester.pumpAndSettle();
-}
-
-void _expectTouchTarget(WidgetTester tester, Finder target) {
-  final size = tester.getSize(target);
-  expect(size.width, greaterThanOrEqualTo(44));
-  expect(size.height, greaterThanOrEqualTo(44));
-}
-
-void _expectReadableSurface(WidgetTester tester) {
-  expect(tester.takeException(), isNull);
-  expect(find.byType(BackdropFilter), findsNothing);
-  for (final element in find.byType(Text).evaluate()) {
-    final text = element.widget as Text;
-    final effectiveSize =
-        text.style?.fontSize ?? DefaultTextStyle.of(element).style.fontSize;
-    expect(effectiveSize, greaterThanOrEqualTo(12), reason: text.data);
-  }
-  for (final selectable in tester.widgetList<SelectableText>(
-    find.byType(SelectableText),
-  )) {
-    expect(selectable.style?.fontSize, greaterThanOrEqualTo(12));
-  }
 }

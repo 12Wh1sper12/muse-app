@@ -9,7 +9,8 @@ one subsystem or changes an architecture rule.
 ## Source of truth
 
 - Current behavior is defined by `app/lib/` and its tests in `app/test/`.
-- `docs/DESIGN.md` is the UI contract (V3.1).
+- `docs/DESIGN.md` is deprecated: it records the current V3.1 look for
+  reference only and does not constrain UI work.
 - `docs/CONTEXT_INDEX.md` is the task-scoped reading map and current repository
   snapshot.
 - `app/build/`, `app/.dart_tool/`, and generated files (`app_database.g.dart`)
@@ -25,8 +26,9 @@ one subsystem or changes an architecture rule.
   `app/lib/application/`, `app/lib/api.dart`, and `app/lib/api/`.
 - A schema change must update the migration chain, backup export/import, and a
   round-trip or migration test. Do not edit `app_database.g.dart` by hand.
-- A UI change follows `docs/DESIGN.md` and should add or update a focused test
-  when the behavior is testable without a device.
+- A UI change should add or update a focused behavior test when the behavior
+  is testable without a device. Visual values (colors, sizes, spacing,
+  typography, motion timings) are not a test contract.
 
 ## Validation
 

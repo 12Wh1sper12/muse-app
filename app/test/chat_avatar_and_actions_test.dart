@@ -18,31 +18,6 @@ import 'support/session_isolation_fixture.dart';
 
 void main() {
   testWidgets(
-      'museTheme keeps Denova pure-black studio palette, danger semantics, and segmented theme',
-      (t) async {
-    final theme = museTheme();
-    expect(theme.scaffoldBackgroundColor, museCanvas);
-    expect(theme.colorScheme.primary, musePrimaryCta);
-    expect(theme.colorScheme.onPrimary, museOnPrimaryCta);
-    expect(theme.colorScheme.error, museDanger);
-    expect(theme.colorScheme.surface, museSurface);
-    expect(theme.colorScheme.onSurface, museText);
-    expect(theme.snackBarTheme.behavior, SnackBarBehavior.floating);
-    expect(theme.snackBarTheme.backgroundColor, isNot(Colors.white));
-    expect(theme.bottomSheetTheme.showDragHandle, isTrue);
-
-    final destructiveStyle = destructiveFilledButtonStyle();
-    expect(destructiveStyle.backgroundColor?.resolve({}), museDanger);
-    expect(destructiveStyle.foregroundColor?.resolve({}), museOnDanger);
-
-    final segStyle = theme.segmentedButtonTheme.style!;
-    expect(segStyle.foregroundColor?.resolve({WidgetState.selected}),
-        museOnPrimaryCta);
-    expect(segStyle.backgroundColor?.resolve({WidgetState.selected}),
-        musePrimaryCta);
-  });
-
-  testWidgets(
       'ChatAvatar renders real portrait file when available and falls back to monogram',
       (t) async {
     final dir = Directory.systemTemp.createTempSync('muse-milestone-c-');

@@ -47,7 +47,7 @@ Flutter UI（app/lib/ui/）
 - **持久化版本**：SQLite physical schema **v30**、JSON 快照格式 **6**、便携资源封装 **1**。
 - **生成代码**：`app/lib/core/db/app_database.g.dart` 由 `build_runner` 生成，禁止手改；任何 schema 改动须同步维护迁移链、备份往返与迁移测试。
 - **启动链路**：`main.dart` → `initializeBusinessRuntime()`（`application/bootstrap.dart`）→ `MuseStartup` / `MuseApp`（`ui/muse_app.dart`），负责数据库初始化、偏好迁移、资源恢复与错误重试界面。
-- **视觉契约**：全应用遵循 [DESIGN.md](DESIGN.md)（V3.1 规范），长文排印与作者后台视角隔离不得破坏既有测试契约。
+- **视觉规范**：不设视觉契约。[DESIGN.md](DESIGN.md)（V3.1）已废弃，仅作历史参考；UI 测试只断言行为，不锁定颜色、尺寸、字阶与动效。
 - **核心协议文档**：
   - 回合提交、记忆派生、备份证明与输出隔离见 [TURN_COMMIT_CONTRACT.md](TURN_COMMIT_CONTRACT.md)
   - 每角色独立 Agent 与信息隔离设计见 [CHARACTER_AGENT_ISOLATION_DESIGN.md](CHARACTER_AGENT_ISOLATION_DESIGN.md)

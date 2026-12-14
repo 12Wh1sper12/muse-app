@@ -131,7 +131,7 @@ dart run build_runner build --delete-conflicting-outputs
 
 ## 文档导航
 
-- [docs/DESIGN.md](docs/DESIGN.md) — V3.1 全应用无边框设计规范、色彩 Token、状态阶梯与交互约束
+- [docs/DESIGN.md](docs/DESIGN.md) — V3.1 视觉规范（已废弃，不再约束 UI，仅作参考）
 - [docs/PROJECT_MAP.md](docs/PROJECT_MAP.md) — 模块分层架构与边界约束
 - [docs/CONTEXT_INDEX.md](docs/CONTEXT_INDEX.md) — 当前仓库快照与按任务查找模块/测试的索引
 - [docs/TURN_COMMIT_CONTRACT.md](docs/TURN_COMMIT_CONTRACT.md) — 回合提交、记忆派生、备份证明与输出隔离契约

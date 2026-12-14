@@ -2,8 +2,7 @@
 * text=auto eol=lf
 *.bat text eol=crlf
 
-# Preserve golden images and bundled font assets byte-for-byte across platforms.
-app/test/goldens/** binary
+# Preserve bundled font assets byte-for-byte across platforms.
 app/assets/fonts/** binary
 
 *.png binary

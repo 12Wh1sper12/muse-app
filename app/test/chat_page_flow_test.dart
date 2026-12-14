@@ -124,7 +124,7 @@ void main() {
       api = legacyChatApi(db);
       card = (await api.createCard({'name': '林砚'}))['id'] as String;
       reading = ChatReadingPreferences(
-        key: 'chat_v31_visual_b2',
+        key: 'chat_page_flow',
         read: () async => '',
         write: (_) async {},
       );

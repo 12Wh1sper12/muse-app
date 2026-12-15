@@ -13,7 +13,7 @@ import 'dart:io' show zlib;
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 
-const cardParserVersion = 'muse-card-1';
+const cardParserVersion = 'muse-card-2';
 const maxCardFileBytes = 32 * 1024 * 1024;
 
 /// PNG character cards may contain a large original image. Keep the legacy
@@ -106,11 +106,7 @@ CardImportPreview previewCardFile(List<int> bytes, String fileName) {
   if (raw is! Map<String, dynamic>) {
     throw const FormatException('character JSON must be an object');
   }
-  final payload = raw['name'] == null &&
-          raw['description'] == null &&
-          raw.containsKey('data')
-      ? raw['data']
-      : raw;
+  final payload = cardFieldsInDataLayer(raw) ? raw['data'] : raw;
   if (payload is! Map<String, dynamic> ||
       ![
         'name',
@@ -512,20 +508,38 @@ String readPngCardJson(Uint8List png, {bool requireImage = false}) {
       'no character metadata found in PNG (chunks: ${chunks.keys.toList()})');
 }
 
+/// Whether a card's fields live in its `data` object rather than at the top.
+///
+/// SillyTavern writes V2/V3 cards with the real fields in `data` and an older
+/// V1 copy of a few fields at the top level. The spec makes `data`
+/// authoritative, so a V2/V3 card whose `data` carries a name is read from
+/// `data`; the top-level copy has no greetings, system prompt or book.
+/// Cards without that spec keep the older rule: unwrap `data` only when the
+/// top level has neither a name nor a description.
+bool cardFieldsInDataLayer(Map<dynamic, dynamic> raw) {
+  final data = raw['data'];
+  if (data is! Map) return false;
+  final spec = raw['spec'];
+  if ((spec == 'chara_card_v2' || spec == 'chara_card_v3') &&
+      data['name'] is String) {
+    return true;
+  }
+  return raw['name'] == null && raw['description'] == null;
+}
+
 /// 对齐 V2/V3 常见字段，补全 spec 标记。
 Map<String, dynamic> normalizeCard(Map<String, dynamic> raw) {
   var out = Map<String, dynamic>.from(raw);
-  // 兼容官方 V3 包裹格式 {spec:"chara_card_v3", data:{...}}（ST 导出为平铺，
-  // 部分工具/规范实现是包裹式）：外层没有卡字段时解包，否则读出来是张空白卡。
-  final data = raw['data'];
-  if (raw['name'] == null &&
-      raw['description'] == null &&
-      data is Map<String, dynamic>) {
-    out = Map<String, dynamic>.from(data);
-    // 官方 V3 包裹格式的 spec 在外层 data 之外，解包后回填，避免被误降级为 v2
-    final outerSpec = raw['spec'];
-    if (outerSpec != null && !out.containsKey('spec')) {
-      out['spec'] = outerSpec;
+  // V2/V3 cards keep their fields in `data` (see [cardFieldsInDataLayer]).
+  // The top-level V1 copy and export bookkeeping are dropped; the original
+  // JSON stays in the card archive.
+  if (cardFieldsInDataLayer(raw)) {
+    out = Map<String, dynamic>.from(raw['data'] as Map);
+    // spec/spec_version sit outside `data`; restore them so a V3 card is not
+    // downgraded to the v2 default below.
+    for (final key in const ['spec', 'spec_version']) {
+      final outer = raw[key];
+      if (outer != null && !out.containsKey(key)) out[key] = outer;
     }
   }
   if (!out.containsKey('spec')) {

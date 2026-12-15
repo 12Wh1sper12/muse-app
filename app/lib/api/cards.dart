@@ -13,11 +13,9 @@ enum CardImportProblem {
 }
 
 int? _cardRecursiveScanning(Map<String, dynamic> card) {
-  final source = card['character_book'] is Map
-      ? card
-      : (card['data'] is Map
-          ? Map<String, dynamic>.from(card['data'] as Map)
-          : card);
+  final source = cardFieldsInDataLayer(card)
+      ? Map<String, dynamic>.from(card['data'] as Map)
+      : card;
   final book = source['character_book'];
   if (book is! Map) return null;
   final value = book['recursive_scanning'];

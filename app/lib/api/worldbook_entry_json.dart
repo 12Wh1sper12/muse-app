@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../core/cards.dart' show cardFieldsInDataLayer;
+
 enum EntryJsonProblem { malformed, ambiguous, unsupported, invalidPatch }
 
 class EntryJsonException implements Exception {
@@ -124,9 +126,7 @@ class WorldbookEntryJson {
     final parser = _SpanParser(raw);
     var root = parser.parse();
     final decoded = jsonDecode(raw) as Map;
-    if (decoded['name'] == null &&
-        decoded['description'] == null &&
-        decoded['data'] is Map) {
+    if (cardFieldsInDataLayer(decoded)) {
       root = root.members!['data']!;
     }
     final book = root.members!['character_book'];
@@ -146,9 +146,7 @@ class WorldbookEntryJson {
       throw const EntryJsonException(EntryJsonProblem.malformed);
     }
     final decoded = jsonDecode(raw) as Map;
-    if (decoded['name'] == null &&
-        decoded['description'] == null &&
-        decoded['data'] is Map) {
+    if (cardFieldsInDataLayer(decoded)) {
       root = root.members!['data']!;
     }
     final book = root.members!['character_book'];

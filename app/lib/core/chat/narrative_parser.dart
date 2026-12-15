@@ -206,19 +206,25 @@ class NarrativeParser {
         continue;
       }
       // 卡片常让模型输出的 HTML 面板：整块转成面板；样式和脚本整块丢掉。
+      // 和块写在同一行、块结束之后的正文还给后面的解析。
       if (startsDroppedBlock(lines[i])) {
-        i = panelBlockEnd(lines, i);
+        final span = panelBlockSpan(lines, i);
+        i = _resumeAfter(lines, span.end, span.rest);
         continue;
       }
       if (startsPanelBlock(lines[i])) {
-        final end = panelBlockEnd(lines, i);
-        final source = lines.sublist(i, end).join('\n');
+        final span = panelBlockSpan(lines, i);
+        final last = lines[span.end - 1];
+        final source = [
+          ...lines.sublist(i, span.end - 1),
+          last.substring(0, last.length - span.rest.length),
+        ].join('\n');
         final panel = parseHtmlPanel(source);
         if (panel.isNotEmpty) {
           blocks.add(NarrativeBlock(
               kind: BlockKind.panel, panel: panel, source: source));
         }
-        i = end;
+        i = _resumeAfter(lines, span.end, span.rest);
         continue;
       }
       if (lines[i].trimLeft().startsWith('>')) {
@@ -251,6 +257,14 @@ class NarrativeParser {
       blocks.add(_textBlock(buf.join(options.simpleLineBreaks ? '\n' : ' '), BlockKind.paragraph, options));
     }
     return NarrativeParseResult(blocks: blocks, raw: raw);
+  }
+
+  /// Where parsing continues after an HTML block ending at line [end]
+  /// (exclusive). Text after the block on its last line becomes that line.
+  static int _resumeAfter(List<String> lines, int end, String rest) {
+    if (rest.trim().isEmpty) return end;
+    lines[end - 1] = rest;
+    return end - 1;
   }
 
   NarrativeBlock _textBlock(String rawText, BlockKind kind, NarrativeParseOptions options) {

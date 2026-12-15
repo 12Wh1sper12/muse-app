@@ -102,6 +102,46 @@ void main() {
       expect(blocks.single.kind, BlockKind.codeBlock);
     });
 
+    test('a summary left open ends with its details, as in a browser', () {
+      final nodes =
+          parseHtmlPanel('<div><details><summary>状态</details><p>HP 10</p><p>MP 5</p></div>');
+      expect(nodes.map((n) => n.kind),
+          [PanelNodeKind.details, PanelNodeKind.line, PanelNodeKind.line]);
+      expect(nodes.first.text, '状态');
+      expect(nodes.skip(1).map((n) => n.text), ['HP 10', 'MP 5']);
+      // Also when the text simply ends inside the summary.
+      expect(parseHtmlPanel('<details><summary>标题').single.text, '标题');
+    });
+
+    test('prose on the same line as a dropped tag is kept', () {
+      for (final text in [
+        '<style>.hp{color:red}</style>她推开门，走了进去。',
+        '<meta charset="utf-8">她推开门，走了进去。',
+        '<link rel="stylesheet" href="x.css">她推开门，走了进去。',
+      ]) {
+        final blocks = narrativeParser.parse(text).blocks;
+        expect(blocks.single.kind, BlockKind.paragraph, reason: text);
+        expect(blocks.single.segments.map((s) => s.text).join(), '她推开门，走了进去。',
+            reason: text);
+      }
+      // A style block over several lines: the text after it still shows.
+      final blocks =
+          narrativeParser.parse('<style>\n.a{}\n</style>她笑了。\n后来。').blocks;
+      expect(blocks.single.segments.map((s) => s.text).join(), '她笑了。\n后来。');
+    });
+
+    test('prose after a panel on its closing line stays outside the panel', () {
+      final blocks =
+          narrativeParser.parse('<div><b>状态</b><br>体力：9</div>她喘了口气。').blocks;
+      expect(blocks.map((b) => b.kind), [BlockKind.panel, BlockKind.paragraph]);
+      expect(blocks.first.panel.map((n) => n.text), ['状态', '体力：9']);
+      expect(blocks.first.source, '<div><b>状态</b><br>体力：9</div>');
+      expect(blocks.last.segments.map((s) => s.text).join(), '她喘了口气。');
+      // Two panels on one line are two panels.
+      final two = narrativeParser.parse('<div>甲</div><div>乙</div>').blocks;
+      expect(two.map((b) => b.panel.single.text), ['甲', '乙']);
+    });
+
     test('plain text of a panel reads its lines', () {
       final result = narrativeParser.parse('<div>甲<br>乙</div>');
       expect(result.plainText, '甲\n乙');

@@ -112,20 +112,31 @@ bool startsDroppedBlock(String line) {
 ///
 /// 按开始标签的配对数到归零为止；一直没闭合就到末尾（流式时相当于虚拟闭合，
 /// 定稿时和浏览器一样自动补齐）。
-int panelBlockEnd(List<String> lines, int start) {
+int panelBlockEnd(List<String> lines, int start) =>
+    panelBlockSpan(lines, start).end;
+
+/// 和 [panelBlockEnd] 一样找块的结尾，另外给出最后一行里块结束之后剩下的
+/// 文字（[rest]）。块和正文写在同一行时（`</div>她推开门。`），剩下的部分
+/// 要还给正文，不能跟着块一起丢掉或吞进面板。
+({int end, String rest}) panelBlockSpan(List<String> lines, int start) {
   final first = _blockStart.firstMatch(lines[start])!;
   final tag = first.group(2)!.toLowerCase();
-  if (_voidTags.contains(tag)) return start + 1;
-  final open = RegExp('<$tag(?=[\\s>/])', caseSensitive: false);
-  final close = RegExp('</$tag\\s*>', caseSensitive: false);
+  if (_voidTags.contains(tag)) {
+    final line = lines[start];
+    final at = line.indexOf('<');
+    final token = _token.matchAsPrefix(line, at);
+    return (end: start + 1, rest: token == null ? '' : line.substring(token.end));
+  }
+  final marks = RegExp('<(/?)$tag(?=[\\s>/])[^>]*>?', caseSensitive: false);
   var depth = 0;
   for (var i = start; i < lines.length; i++) {
     final line = lines[i];
-    depth += open.allMatches(line).length;
-    depth -= close.allMatches(line).length;
-    if (depth <= 0) return i + 1;
+    for (final m in marks.allMatches(line)) {
+      depth += m.group(1) == '/' ? -1 : 1;
+      if (depth <= 0) return (end: i + 1, rest: line.substring(m.end));
+    }
   }
-  return lines.length;
+  return (end: lines.length, rest: '');
 }
 
 /// 把一段 HTML 转成面板项。
@@ -241,6 +252,7 @@ class _PanelBuilder {
       }
     }
     if (dropping == null && pos < html.length) _text(html.substring(pos));
+    _inSummary = false;
     _endLine();
     while (_stack.length > 1) {
       _closeDetails();
@@ -285,6 +297,8 @@ class _PanelBuilder {
   void _close(String tag) {
     switch (tag) {
       case 'details':
+        // 没闭合的 <summary> 到这里也结束，和浏览器一样。
+        _inSummary = false;
         _endLine();
         if (_top.isDetails) _closeDetails();
       case 'summary':

@@ -12,6 +12,7 @@ import 'package:muse_app/api.dart';
 import 'package:muse_app/application/chat_session.dart';
 import 'package:muse_app/core/card_art.dart';
 import 'package:muse_app/core/db/app_database.dart';
+import 'package:muse_app/ui/book/book_page.dart';
 import 'package:muse_app/ui/library/novel_detail_page.dart';
 import 'package:muse_app/ui/muse_app.dart';
 import 'package:muse_app/ui/roster/roster_detail_page.dart';
@@ -141,7 +142,9 @@ void main() {
       expect(find.text('雾港').hitTestable(), findsNothing);
 
       await tap(t, find.text('灯塔手记'));
-      expect(find.byType(NovelDetailPage), findsOneWidget);
+      // A book opens the book page; a 副本 keeps the old work page.
+      expect(find.byType(BookPage), findsOneWidget);
+      expect(find.byType(NovelDetailPage), findsNothing);
     });
 
     testWidgets('a new 副本 from the 游戏 tab is a game work', (t) async {

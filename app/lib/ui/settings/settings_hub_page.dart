@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../api.dart';
 import '../../application/chat_reading_preferences.dart';
 import '../../application/provider_settings.dart';
 import '../components/muse_components.dart';
@@ -8,6 +9,7 @@ import '../muse_theme.dart';
 import 'appearance_preferences.dart';
 import 'app_version.dart';
 import 'backup_page.dart';
+import 'player_persona_page.dart';
 import 'provider_settings_page.dart';
 
 part 'provider_management_pages.dart';
@@ -115,7 +117,12 @@ String _discoverImportNotice(SettingsWriteException error) {
 class SettingsHubPage extends StatefulWidget {
   final ProviderSettingsService? service;
   final ChatReadingPreferences? readingPreferences;
-  const SettingsHubPage({super.key, this.service, this.readingPreferences});
+
+  /// Falls back to the global workspace's client. Without either, the
+  /// player-persona row is hidden.
+  final ApiClient? api;
+  const SettingsHubPage(
+      {super.key, this.service, this.readingPreferences, this.api});
 
   @override
   State<SettingsHubPage> createState() => _SettingsHubPageState();
@@ -220,6 +227,18 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
                           '/settings/reading'),
                     ),
                   ),
+                  if ((widget.api ?? scope?.api) case final api?)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 72),
+                      child: DenovaGroupedRow(
+                        key: const Key('settings-persona'),
+                        icon: Icons.person_outline,
+                        title: '玩家设定',
+                        subtitle: '{{user}} 的名字和自我介绍',
+                        onTap: () => _push(PlayerPersonaPage(api: api),
+                            '/settings/persona'),
+                      ),
+                    ),
                   ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: 72),
                     child: DenovaGroupedRow(

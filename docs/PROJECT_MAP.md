@@ -48,6 +48,7 @@ Flutter UI（app/lib/ui/）
 
 - `ChatHost`（`app/lib/ui/chat/chat_host.dart`）持有并负责释放 `ChatWorkspace`，统一处理前后台与路由生命周期、草稿呈现、反馈提示、当前模型、场景摘要、阅读偏好、跟随到底部，以及所有聊天面板和对话框。
 - 旧 `ChatPage` 与新的写作 / 游戏聊天壳只负责布局：经 `builder` 拿到 `ChatHostState` 接线，不各自复制这些逻辑；消息列表必须经 `instrumentReader` 包一层，跟随到底部才能工作。
+- 写作模式的对话页 `BookChatPage`（`ui/book/book_chat_page.dart`）就是这样的聊天壳：书配色，阅读区用 `ChatReadingView(look: ChatReadingLook.book)`（开头是书名、对话名和"角色与你 · 第N回合"，玩家的话是一行行"› …"），菜单里有收进章节、阅读外观、作者注、对话设置和玩家设定。旧聊天组件靠 `museReadingPalette` 拿到同一套颜色。`LibraryNavigation.openChat(page: …)` 决定打开哪种聊天页。
 - 滑动换版本用 `ChatVersionSwipe`（`ui/chat/chat_version_swipe.dart`），列表项按回复的 group id 加 key。
 - 视觉方向：新聊天壳的界面与交互参考 SillyTavern（酒馆）和 Denova。配色按服务的模式命名（书配色、游戏配色），不用带画面或意象的代号，以免设计往代号的联想上偏。
 
@@ -70,6 +71,11 @@ Flutter UI（app/lib/ui/）
   - `markdownOnly`：只改显示，`ChatController.displayContent` 给聊天正文，`GreetingPreview.displayText` 给开场预览；复制和编辑仍用原文。
   - 世界书只进提示词，改写层和提示词层的脚本都作用在它上面。
 - **消息里的 HTML 面板**（`core/chat/html_panel.dart`）：卡片让模型输出的状态栏、表格、`<details>` 折叠块，在 `NarrativeParser` 里变成 `BlockKind.panel`，界面画成原生卡片（`ui/narrative/narrative_panel.dart`），可折叠、可看源码；`<style>`、`<script>` 整块丢掉，行内标签转成粗体 / 斜体或去掉。代码围栏里的 HTML 仍按代码显示。不执行任何脚本，网页模式另做。
+- **写作模式（书）**：写作页签打开书页 `BookPage`（`ui/book/book_page.dart`，状态在 `application/book_workspace.dart`），副本到阶段 5 前仍用旧作品页。书页列出对话、正文章节、角色和设定（世界书、玩家设定），章节和"写作台"进入现有写作台。
+  - 角色都从角色库来：从库里选，或导入文件（先存进角色库，再复制进书，并提示"已同时存入角色库"）。书里放的是副本，库里的原卡不变。
+  - 新对话走 `createSessionFromNovel`，开场白用 `GreetingPreview` 渲染（改写层正则已作用）后原样存成第一条消息；角色自带世界书时沿用现有的私有书选择框。
+  - 收进章节（`application/chapter_collect.dart`）：把对话的保存原文整理成正文（不收 HTML 面板、代码块、检定记录和被拦截的消息，玩家的话可选），写成新的一章或接在已有章节末尾；接在后面时按章节修订号乐观锁，期间被写作台改过就不写并提示重试。
+  - 写作模式不设旁白。
 - **角色卡导入**：只从角色库（`ui/roster/roster_import_page.dart`）进入。导入时按规则初筛多角色卡（标签、设定里的“扮演所有 NPC / 旁白”等说法、列出的多个角色名），不调用 AI；标记写进卡片 JSON 的 `extensions.muse`（`multi_character`、`seat`），随卡片修订和备份一起保存，不改 schema。拆分交给导演（阶段 6）。
 - **视觉规范**：不设视觉契约。[DESIGN.md](DESIGN.md)（V3.1）已废弃，仅作历史参考；UI 测试只断言行为，不锁定颜色、尺寸、字阶与动效。
 - **核心协议文档**：

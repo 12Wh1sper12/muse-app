@@ -45,6 +45,16 @@ class _MessageProseCache {
 }
 
 /// A shared reading column for player and character prose.
+/// How the reader lays out turns.
+enum ChatReadingLook {
+  /// Bylines with avatars, the player's turns behind a bar.
+  chat,
+
+  /// A page of prose: the player's turns are short muted lines starting
+  /// with "›", characters are named only when more than one speaks.
+  book,
+}
+
 class ChatReadingView extends StatefulWidget {
   final ChatWorkspace workspace;
   final ScrollController scroll;
@@ -62,6 +72,10 @@ class ChatReadingView extends StatefulWidget {
   final Widget Function(ChatMessage)? userActions;
   final Widget Function(ChatMessage) actions;
   final Widget Function(ChatMessage)? quarantineActions;
+  final ChatReadingLook look;
+
+  /// Shown above the first turn (the book page's chapter heading).
+  final Widget? header;
   const ChatReadingView({
     super.key,
     required this.workspace,
@@ -80,6 +94,8 @@ class ChatReadingView extends StatefulWidget {
     this.userActions,
     this.quarantineActions,
     required this.actions,
+    this.look = ChatReadingLook.chat,
+    this.header,
   });
   @override
   State<ChatReadingView> createState() => _ChatReadingViewState();
@@ -291,6 +307,10 @@ class _ChatReadingViewState extends State<ChatReadingView> {
 
     final id = _messageId(message, index);
     final isStreaming = state.streamingIndex == index;
+    if (widget.look == ChatReadingLook.book && !message.quarantined) {
+      return _bookRow(state, message, id, index, isStreaming, versionTarget,
+          theme, style, MusePaletteTheme.of(context));
+    }
     final shown = widget.workspace.chat?.displayContent(message,
             depth: state.messages.length - 1 - index) ??
         message.content;
@@ -402,12 +422,111 @@ class _ChatReadingViewState extends State<ChatReadingView> {
     return row;
   }
 
+  Widget _bookRow(
+    ChatViewState state,
+    ChatMessage message,
+    String id,
+    int index,
+    bool isStreaming,
+    ChatMessage? versionTarget,
+    ThemeData theme,
+    NarrativeStyle style,
+    MusePaletteTheme palette,
+  ) {
+    final shown = widget.workspace.chat?.displayContent(message,
+            depth: state.messages.length - 1 - index) ??
+        message.content;
+    if (message.isUser) {
+      final muted = style.copyWith(
+        bodyColor: palette.ink2,
+        narrationColor: palette.ink2,
+        dialogueColor: palette.ink2,
+        dialogueBarColor: palette.ink3,
+      );
+      final prose =
+          _prose(_messageProse, id, shown, false, theme.brightness, muted);
+      return Row(
+        key: ValueKey('chat-prose-$id'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ExcludeSemantics(
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(end: 10),
+              child: Text(
+                '›',
+                key: ValueKey('book-player-mark-$id'),
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(
+                  fontSize: style.fontSize * widget.scale,
+                  height: style.height,
+                  color: palette.ink3,
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: List.generate(prose.count, prose.build),
+            ),
+          ),
+          if (widget.userActions != null) widget.userActions!(message),
+        ],
+      );
+    }
+    final prose = _prose(_messageProse, id, shown,
+        isStreaming && !message.quarantined, theme.brightness, style);
+    final named = state.names.length > 1;
+    final column = Column(
+      key: ValueKey('chat-prose-$id'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (named || widget.userActions != null)
+          Row(
+            children: [
+              Expanded(
+                child: named
+                    ? Text(
+                        state.names[message.characterId] ??
+                            message.characterName ??
+                            '角色',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: MuseTypography.caption
+                            .copyWith(color: palette.ink3),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+              if (widget.userActions != null) widget.userActions!(message),
+            ],
+          ),
+        ...List.generate(prose.count, prose.build),
+        if (isStreaming)
+          const SizedBox(height: 32)
+        else if (!preparing &&
+            versionTarget != null &&
+            versionTarget.isAssistant &&
+            message.messageId != null &&
+            versionTarget.messageId == message.messageId &&
+            versionTarget.groupId == message.groupId)
+          widget.actions(message),
+      ],
+    );
+    return isStreaming ? SelectionContainer.disabled(child: column) : column;
+  }
+
   @override
   Widget build(BuildContext context) {
     ChatFrameProbe.count('reading');
     final w = widget.workspace;
     final theme = Theme.of(context);
-    final style = NarrativeStyle.reading(theme.brightness);
+    // The book look draws in its page's fixed palette. The chat look keeps
+    // the stock palette for the brightness: the app theme's palette is
+    // interpolated while the theme animates, and paragraphs are cached.
+    final style = NarrativeStyle.reading(theme.brightness,
+        palette: widget.look == ChatReadingLook.book
+            ? theme.extension<MusePaletteTheme>()
+            : null);
     final isPreview = w.isPreview;
     final state = isPreview ? null : w.chat!.state;
     final openingRows =
@@ -457,6 +576,11 @@ class _ChatReadingViewState extends State<ChatReadingView> {
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             scrollCacheExtent: const ScrollCacheExtent.pixels(180),
             slivers: [
+              if (widget.header != null)
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(horizontal, 14, horizontal, 0),
+                  sliver: SliverToBoxAdapter(child: widget.header),
+                ),
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(horizontal, 14, horizontal, 20),
                 sliver: SliverList(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'muse_shell_tokens.dart';
+import 'muse_tokens.dart';
 
 /// Material theme for a subtree drawn with a [MuseShellPalette], so stock
 /// widgets (text fields, switches, dialogs, snack bars, progress) match the
@@ -210,5 +211,27 @@ MaterialPageRoute<T> museShellRoute<T>(
   return MaterialPageRoute<T>(
     builder: (_) =>
         MuseShellScope(palette: palette, child: Builder(builder: builder)),
+  );
+}
+
+/// The old reader palette in the colours of [palette], for shell pages that
+/// reuse the existing chat widgets (reader, composer, sheets). Add it to the
+/// page theme's extensions.
+MusePaletteTheme museReadingPalette(MuseShellPalette palette) {
+  final surface = Color.alphaBlend(palette.sheet, palette.canvas);
+  final surface2 = Color.alphaBlend(palette.hairline, surface);
+  return MusePaletteTheme.dark.copyWith(
+    canvas: palette.canvas,
+    surface: surface,
+    surface2: surface2,
+    surfaceHover: Color.alphaBlend(palette.accentTint, surface),
+    backstageCanvas: palette.canvas,
+    ink: palette.ink,
+    narration: palette.ink,
+    ink2: palette.ink2,
+    ink3: palette.ink3,
+    dialogue: palette.accent,
+    playerBar: palette.accent.withValues(alpha: 0.4),
+    hairline: palette.hairline,
   );
 }

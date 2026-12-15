@@ -17,8 +17,8 @@ enum MuseHomeTab { game, book, roster }
 /// Root of the redesigned app: 游戏 | 写作 | 角色. Each tab is drawn with
 /// the palette of its mode, and the bar follows the active tab.
 ///
-/// Until phases 4 and 5 replace them, the 游戏 and 写作 tabs list works of
-/// their kind and open the existing work page.
+/// The 写作 tab opens books in the book page; the 游戏 tab opens the
+/// existing work page until phase 5 replaces it.
 class MuseHome extends StatefulWidget {
   final ApiClient api;
   final LibraryNavigation navigation;
@@ -50,7 +50,8 @@ class _MuseHomeState extends State<MuseHome> {
 
   Future<void> _openSettings() =>
       Navigator.of(context).push<void>(MaterialPageRoute<void>(
-          builder: (_) => SettingsHubPage(service: widget.providerSettings)));
+          builder: (_) => SettingsHubPage(
+              service: widget.providerSettings, api: widget.api)));
 
   Widget _page(MuseHomeTab tab) {
     final active = tab == _tab;

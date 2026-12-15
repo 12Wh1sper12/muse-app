@@ -8,6 +8,7 @@ import '../components/muse_motion.dart';
 import '../components/muse_page_header.dart';
 import '../library/global_workspace_navigation.dart';
 import '../library/library_navigation.dart';
+import '../book/book_page.dart';
 import '../library/novel_detail_page.dart';
 import '../theme/muse_shell_tokens.dart';
 
@@ -32,8 +33,8 @@ extension NovelKindWords on NovelKind {
       };
 }
 
-/// The 游戏 or 写作 tab: works of one kind, newest first. Opening a work uses
-/// the existing work page until phases 4 and 5 bring the new ones.
+/// The 游戏 or 写作 tab: works of one kind, newest first. A book opens the
+/// book page; a 副本 uses the existing work page until phase 5.
 class WorksTab extends StatefulWidget {
   final ApiClient api;
   final LibraryNavigation navigation;
@@ -118,12 +119,20 @@ class _WorksTabState extends State<WorksTab> {
     _opening = true;
     try {
       await Navigator.of(context).push<void>(MaterialPageRoute<void>(
-          builder: (_) => NovelDetailPage(
-                api: widget.api,
-                novelId: work.id,
-                navigation: widget.navigation,
-                initialTitle: work.name,
-              )));
+          builder: (_) => switch (work.kind) {
+                NovelKind.book => BookPage(
+                    api: widget.api,
+                    bookId: work.id,
+                    navigation: widget.navigation,
+                    initialTitle: work.name,
+                  ),
+                NovelKind.game => NovelDetailPage(
+                    api: widget.api,
+                    novelId: work.id,
+                    navigation: widget.navigation,
+                    initialTitle: work.name,
+                  ),
+              }));
     } finally {
       _opening = false;
     }
@@ -241,7 +250,8 @@ class _WorksTabState extends State<WorksTab> {
   }
 }
 
-String _relativeDay(DateTime time, DateTime now) {
+/// 今天 HH:mm, M月D日 this year, else Y年M月D日.
+String relativeDay(DateTime time, DateTime now) {
   final local = time.toLocal();
   String two(int v) => v.toString().padLeft(2, '0');
   if (local.year == now.year &&
@@ -269,7 +279,7 @@ class _WorkRow extends StatelessWidget {
       work.kind.conversationCount(work.conversationCount),
       if (work.kind == NovelKind.book && (work.recentChapter ?? '').isNotEmpty)
         work.recentChapter!,
-      _relativeDay(work.updatedAt, DateTime.now()),
+      relativeDay(work.updatedAt, DateTime.now()),
     ].join(' · ');
     return InkWell(
       key: Key('work-${work.id}'),

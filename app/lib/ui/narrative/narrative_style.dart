@@ -196,8 +196,11 @@ class NarrativeStyle {
     );
   }
 
-  factory NarrativeStyle.reading(Brightness brightness, {double fontSize = 17}) {
-    final palette = brightness == Brightness.dark
+  /// [palette] overrides the stock palette for [brightness], for pages that
+  /// draw the reader in their own colours (the book chat page).
+  factory NarrativeStyle.reading(Brightness brightness,
+      {double fontSize = 17, MusePaletteTheme? palette}) {
+    palette ??= brightness == Brightness.dark
         ? MusePaletteTheme.dark
         : MusePaletteTheme.light;
     return NarrativeStyle(

@@ -30,7 +30,7 @@ class _Navigation extends LibraryNavigation {
   @override
   Future<void> openChat(
       BuildContext context, String sessionId, List<String> members,
-      {String? novelId, String? novelName}) async {}
+      {String? novelId, String? novelName, ChatPageBuilder? page}) async {}
 }
 
 class _NoModel extends ApiChatGateway {

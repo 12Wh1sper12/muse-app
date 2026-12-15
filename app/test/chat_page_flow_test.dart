@@ -273,6 +273,10 @@ void main() {
       await _pumpUntil(tester, () => !w.chat!.state.busy);
       await tester.pumpAndSettle();
       expect(_key('msg-regenerate'), findsOneWidget);
+      // A finished latest reply offers 继续写 (extend this reply).
+      expect(_key('msg-continue'), findsOneWidget);
+      expect(tester.widget<TextButton>(_key('msg-continue')).onPressed,
+          isNotNull);
       expect(_key('send-ready'), findsOneWidget);
       expect(haptics, hasLength(1));
       expect(tester.takeException(), isNull);

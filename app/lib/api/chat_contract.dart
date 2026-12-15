@@ -88,6 +88,10 @@ class ChatTurnRequest {
   final String? modelOperationId;
   final String? modelRetryRunId;
   final bool resumePartial;
+
+  /// 继续写：接着 [replyToMessageId] 这条 AI 消息往下写，结果存成它的新版本
+  /// （原文 + 续写）。和 [resumePartial] 不同，不要求原消息是被截断或停止的。
+  final bool extendMessage;
   const ChatTurnRequest({
     this.memberRevisions = const {},
     required this.sessionId,
@@ -109,6 +113,7 @@ class ChatTurnRequest {
     this.modelOperationId,
     this.modelRetryRunId,
     this.resumePartial = false,
+    this.extendMessage = false,
   });
 }
 

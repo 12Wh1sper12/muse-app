@@ -303,6 +303,7 @@ class ApiChatGateway extends ChatGateway {
         expectedBindings: request.memberRevisions,
         speakerOverride: request.speakerOverride,
         replyToMessageId: request.replyToMessageId,
+        extendMessage: request.extendMessage,
         directorOperationId: directorOperationId,
         directorRetry: request.directorRetry,
         skipUserSave: request.skipUserSave,

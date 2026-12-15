@@ -635,6 +635,7 @@ class ChatController extends ObservableState {
           String? target,
           bool skipUserSave = false,
           bool resumePartial = false,
+          bool extendMessage = false,
           bool userAlreadySaved = false,
           String? savedUserMessageId}) =>
       ChatTurnRequest(
@@ -653,6 +654,7 @@ class ChatController extends ObservableState {
         userAlreadySaved: userAlreadySaved,
         savedUserMessageId: savedUserMessageId,
         resumePartial: resumePartial,
+        extendMessage: extendMessage,
       );
 
   Future<void> choose(Map<String, String> choice) async {
@@ -727,8 +729,13 @@ class ChatController extends ObservableState {
   Future<void> resumePartialReply(ChatMessage message) =>
       _generateVersion(message, resumePartial: true);
 
+  /// 继续写：让同一个角色接着最后一条 AI 消息往下写。结果是这条消息的新版本
+  /// （原文 + 续写），可以滑回原版。
+  Future<void> continueMessage(ChatMessage message) =>
+      _generateVersion(message, extendMessage: true);
+
   Future<void> _generateVersion(ChatMessage message,
-      {bool resumePartial = false}) async {
+      {bool resumePartial = false, bool extendMessage = false}) async {
     if (_disposed || !state.canSend || message.messageId == null) return;
     if (!state.isVersionTarget(message)) {
       _feedback = const ChatFeedback('历史版本仅供查看或复制；后续剧情已依赖这条消息。');
@@ -755,10 +762,11 @@ class ChatController extends ObservableState {
       await endInteraction();
     }
     if (!verified) return;
-    await _run(_request(resumePartial ? '[CONTINUED]' : '',
+    await _run(_request(resumePartial || extendMessage ? '[CONTINUED]' : '',
         speaker: message.characterId,
         target: message.messageId,
         resumePartial: resumePartial,
+        extendMessage: extendMessage,
         skipUserSave: true));
   }
 
@@ -1111,6 +1119,7 @@ class ChatController extends ObservableState {
       modelRetryRunId:
           cancelled || result.modelOperationId == null ? null : result.runId,
       resumePartial: request.resumePartial,
+      extendMessage: request.extendMessage,
       directorOperationId: result.strict
           ? null
           : result.directorOperationId ?? request.directorOperationId,
@@ -1173,7 +1182,8 @@ class ChatController extends ObservableState {
               directorRetry: retryRequest.directorRetry,
               modelOperationId: retryRequest.modelOperationId,
               modelRetryRunId: retryRequest.modelRetryRunId,
-              resumePartial: retryRequest.resumePartial),
+              resumePartial: retryRequest.resumePartial,
+              extendMessage: retryRequest.extendMessage),
           recoverAt: recovery,
           manualContinuation: manualContinuation);
     };

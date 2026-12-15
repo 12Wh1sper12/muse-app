@@ -163,7 +163,17 @@ class ChatReplyActions extends StatelessWidget {
                         onPressed: enabled
                             ? () => chat.resumePartialReply(message)
                             : null,
-                        child: const Text('续写'))),
+                        child: const Text('续写')))
+              else
+                Tooltip(
+                    message: '接着这条往下写',
+                    child: TextButton(
+                        key: const Key('msg-continue'),
+                        style: button,
+                        onPressed: enabled
+                            ? () => chat.continueMessage(message)
+                            : null,
+                        child: const Text('继续写'))),
             ],
           );
         },

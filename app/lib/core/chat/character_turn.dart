@@ -29,6 +29,7 @@ import '../presets.dart';
 import '../prompt.dart';
 import '../scoped_summary.dart';
 import '../macro.dart';
+import '../persona.dart';
 import '../regex.dart';
 import '../services/key_store.dart';
 import '../usage_stats.dart';
@@ -257,6 +258,8 @@ class CharacterTurnInput {
   final String? directorOperationId;
   final String? directorVisiblePrompt;
   final Map<String, dynamic>? card; // 卡 JSON（调用方预加载）
+  /// 玩家设定：{{user}} 的名字与发给模型的自我介绍。
+  final PlayerPersona player;
   final GenerationContext ctx; // 会话级上下文
   final String defaultProvider;
   final String chatText; // turnHistory 内容拼接（世界书/记忆检索用）
@@ -310,6 +313,7 @@ class CharacterTurnInput {
     this.directorOperationId,
     this.directorVisiblePrompt,
     this.card,
+    this.player = const PlayerPersona(),
     required this.ctx,
     required this.defaultProvider,
     required this.chatText,
@@ -349,6 +353,18 @@ Future<SpeakerResult> runCharacterTurn(
   final ctx = input.ctx;
   final turnHistory = input.turnHistory;
   final contextWindow = input.contextWindow;
+  // 本角色看到的历史（projected 模式按信息隔离投影）；宏也按它展开，
+  // {{lastMessage}} 之类不会带出本角色看不到的消息。
+  final promptHistory = input.promptProjection == PromptProjectionMode.projected
+      ? AgentPromptBuilder.toModelHistory(AgentPromptBuilder.projectHistory(
+          turnHistory,
+          ownerCharacterId: sp,
+          displayNames: input.characterNames,
+          projection: input.projection,
+        ))
+      : turnHistory;
+  final macros = promptMacroContext(card ?? const {}, input.player,
+      promptHistory.cast<Map<String, Object?>>());
 
   // 5a 卡/modelName/preset 解析（会话参数 applyTo 覆盖）
   final frozen = input.frozenModel;
@@ -389,7 +405,7 @@ Future<SpeakerResult> runCharacterTurn(
     matched = wbExplain.matched;
     wbExplains = wbExplain.explains;
   }
-  var lore = formatLore(matched);
+  var lore = expandMacros(formatLore(matched), context: macros);
   if (scripts != null) {
     lore = runRegexScripts(lore, scripts.cast<Map<String, dynamic>>(),
         placement: 'world_info');
@@ -418,8 +434,8 @@ Future<SpeakerResult> runCharacterTurn(
     registry.set('story_scale', scalePrompt, order: 10);
   }
   if (input.sessionLore.isNotEmpty) {
-    registry.set(
-        'session_worldbook', '[Session World Info]\n${input.sessionLore}',
+    registry.set('session_worldbook',
+        '[Session World Info]\n${expandMacros(input.sessionLore, context: macros)}',
         order: 75);
   }
   if (lore.isNotEmpty) registry.set('worldbook', lore, order: 80);
@@ -483,7 +499,7 @@ Future<SpeakerResult> runCharacterTurn(
         overriddenSegments.add(id);
         registry.set(
           id,
-          ext['content'].toString(),
+          expandMacros(ext['content'].toString(), context: macros),
           role: ext['role']?.toString() ?? 'system',
           position: ext['position']?.toString() ?? 'relative',
           depth: (ext['depth'] as num?)?.toInt() ?? 0,
@@ -504,14 +520,6 @@ Future<SpeakerResult> runCharacterTurn(
   );
 
   final persona = card?['persona']?.toString() ?? '';
-  final promptHistory = input.promptProjection == PromptProjectionMode.projected
-      ? AgentPromptBuilder.toModelHistory(AgentPromptBuilder.projectHistory(
-          turnHistory,
-          ownerCharacterId: sp,
-          displayNames: input.characterNames,
-          projection: input.projection,
-        ))
-      : turnHistory;
   var messages = buildMessages(
     card ?? {},
     matched,
@@ -519,6 +527,7 @@ Future<SpeakerResult> runCharacterTurn(
     registry: registry,
     authorsNote: authorsNote,
     persona: persona,
+    player: input.player,
     truncate: input.truncator,
     maxContextTokens: contextWindow,
   );
@@ -526,7 +535,7 @@ Future<SpeakerResult> runCharacterTurn(
   // history 原样透传，宏在此展开，防宏残留进 LLM（story 侧宏由 buildMessages 展开）。
   for (final m in messages) {
     if (m['role'] == 'user') {
-      m['content'] = expandMacros(m['content'].toString());
+      m['content'] = expandMacros(m['content'].toString(), context: macros);
     }
   }
 

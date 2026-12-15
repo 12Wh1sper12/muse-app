@@ -30,9 +30,18 @@ class GreetingPreview {
     final card = await api.getCard(cardId);
     if (card.isEmpty) throw StateError('角色卡已不存在');
     final name = card['name']?.toString() ?? '未命名角色';
-    String render(String text) => expandMacros(text.replaceAllMapped(
-        RegExp(r'\{\{\s*(char|user)\s*\}\}', caseSensitive: false),
-        (match) => match[1]!.toLowerCase() == 'char' ? name : '你'));
+    // 开场直接对玩家说话：玩家没起名时 {{user}} 读作"你"。
+    final player = await api.playerPersona();
+    final macros = MacroContext(
+      char: name,
+      user: player.openingName,
+      persona: player.description.trim(),
+      description: card['description']?.toString() ?? '',
+      personality: card['personality']?.toString() ?? '',
+      scenario: card['scenario']?.toString() ?? '',
+      mesExamples: card['mes_example']?.toString() ?? '',
+    );
+    String render(String text) => expandMacros(text, context: macros);
     final first = card['first_mes']?.toString() ?? '';
     final alternates = card['alternate_greetings'];
     final options = <GameChatOpening>[

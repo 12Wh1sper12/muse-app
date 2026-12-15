@@ -25,6 +25,7 @@
 | （遗留）剧本包 | scenario package | `scenarios`，`data.version == 1` | 只剩 `saveScenario` 写入，新界面不使用 |
 | 多角色卡 | `MultiCharacterMark`（`core/multi_character.dart`） | 卡片 JSON 的 `extensions.muse.multi_character`（bool）与 `seat` | 一张卡里写了好几个角色（世界卡、旁白卡、群像卡）。导入时按规则初筛并预选，用户可改；拆分留给导演（阶段 6） |
 | 主持 / 普通角色 | `CardSeat.host` / `CardSeat.member` | `extensions.muse.seat` | 多角色卡在副本里的位置：主持负责旁白和配角，普通角色只演自己 |
+| 玩家设定 | `PlayerPersona`（`core/persona.dart`） | 本机偏好 `pref_player_persona`（不进数据库和备份） | 酒馆的 persona：`{{user}}` 的名字和发给模型的自我介绍。没起名时提示词里叫"玩家"，开场白里叫"你"。设置入口随阶段 4 的新界面接上 |
 
 写作模式不设旁白角色。
 
@@ -56,6 +57,7 @@
 | 新建空的副本或书 | `createNovel(name:, description:, kind:)` |
 | 导入角色卡并打多角色标记 | `CardImportOperation.preview` → `GameCardImportView.multiCharacter`（规则初筛的依据）与 `suggestedMark`（文件自带的标记优先，否则按初筛预选主持）→ `confirm(mark:)` |
 | 改角色库卡片的多角色标记 | `setCardMultiCharacterMark(cardId, mark)`：存成新修订，已复制进作品的角色不受影响 |
+| 读写玩家设定 | `playerPersona()` / `savePlayerPersona(persona)`：保存时去掉首尾空白，名字最多 40 字、自我介绍最多 4000 字，全空即清除 |
 | 新建副本或书并加入角色 | `createNovelFromLibrary(kind:, name:, sourceCardIds:)`：一个事务完成，任何一张卡不可用都整体回滚 |
 | 作品里的角色 | `listNovelMembers(novelId)` |
 | 作品下的故事线 / 对话 | `listNovelConversations(novelId)`：带最后一条消息摘要 |

@@ -54,6 +54,8 @@ bool _regexMatches(String pattern, String text) {
   }
 }
 
+final _flaggedRegexKey = RegExp(r'^/(.+)/([gimsuy]+)$', dotAll: true);
+
 bool _keywordMatches(String keyword, String text) {
   if (keyword.isEmpty) return false;
   final kw = keyword.trim();
@@ -64,6 +66,23 @@ bool _keywordMatches(String keyword, String text) {
     try {
       return RegExp(kw.substring(1, kw.length - 1),
               caseSensitive: false, dotAll: true)
+          .hasMatch(text);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // 酒馆写法：/pattern/flags（如 /dragon/i）。带标志时按标志匹配，
+  // 和酒馆一样：没有 i 就区分大小写，没有 s 时 . 不匹配换行。
+  final literal = _flaggedRegexKey.firstMatch(kw);
+  if (literal != null) {
+    final flags = literal.group(2)!;
+    try {
+      return RegExp(literal.group(1)!,
+              caseSensitive: !flags.contains('i'),
+              multiLine: flags.contains('m'),
+              dotAll: flags.contains('s'),
+              unicode: flags.contains('u'))
           .hasMatch(text);
     } catch (_) {
       return false;

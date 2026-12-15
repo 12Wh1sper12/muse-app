@@ -110,8 +110,18 @@ import 'dart:math';
   }
 }
 
+/// SillyTavern keeps talkativeness in `extensions`, often as text such as
+/// "0.5"; older Muse cards had it at the top level. Default 0.5, kept in 0–1.
 double _talkativenessOf(Map<String, dynamic>? card) {
-  final v = card?['talkativeness'];
-  if (v is num) return v.toDouble();
+  final extensions = card?['extensions'];
+  for (final v in [
+    if (extensions is Map) extensions['talkativeness'],
+    card?['talkativeness'],
+  ]) {
+    final value = v is num
+        ? v.toDouble()
+        : (v is String ? double.tryParse(v.trim()) : null);
+    if (value != null && value.isFinite) return value.clamp(0.0, 1.0);
+  }
   return 0.5;
 }

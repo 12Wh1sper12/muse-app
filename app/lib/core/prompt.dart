@@ -11,6 +11,7 @@ library;
 import 'tokens.dart';
 import 'chat/context_truncate.dart';
 import 'macro.dart';
+import 'persona.dart';
 import 'agent/projection.dart';
 
 /// Phase 1 prompt construction mode. Legacy remains the production default;
@@ -107,6 +108,7 @@ class AgentPromptBuilder {
     AuthorsNote? authorsNote,
     List<AuthorsNote>? authorsNotes,
     String persona = '',
+    PlayerPersona player = const PlayerPersona(),
     ContextTruncate? truncate,
   }) {
     final projected = projectHistory(history,
@@ -128,6 +130,7 @@ class AgentPromptBuilder {
       authorsNote: authorsNote,
       authorsNotes: authorsNotes,
       persona: persona,
+      player: player,
       truncate: truncate,
     );
   }
@@ -204,26 +207,29 @@ class PromptRegistry {
 
 // ─── Story String 模板渲染 ────────────────────────────────────────────────────
 
+/// The card's own system prompt comes first, then its description,
+/// personality and scenario. As in SillyTavern, a card system prompt takes
+/// the place of a main prompt; it does not replace the character's
+/// definition.
 String renderStoryString(Map<String, dynamic> card,
     {String persona = '', String charName = ''}) {
   final parts = <String>[];
   final sp = card['system_prompt'];
   if (sp != null && (sp as String).isNotEmpty) {
     parts.add(sp);
-  } else {
-    final description = card['description'];
-    if (description != null && (description as String).isNotEmpty) {
-      parts.add(description);
-    }
-    final personality = card['personality'];
-    if (personality != null && (personality as String).isNotEmpty) {
-      final name = charName.isNotEmpty ? charName : (card['name'] ?? 'Character');
-      parts.add("$name's personality: $personality");
-    }
-    final scenario = card['scenario'];
-    if (scenario != null && (scenario as String).isNotEmpty) {
-      parts.add('Scenario: $scenario');
-    }
+  }
+  final description = card['description'];
+  if (description != null && (description as String).isNotEmpty) {
+    parts.add(description);
+  }
+  final personality = card['personality'];
+  if (personality != null && (personality as String).isNotEmpty) {
+    final name = charName.isNotEmpty ? charName : (card['name'] ?? 'Character');
+    parts.add("$name's personality: $personality");
+  }
+  final scenario = card['scenario'];
+  if (scenario != null && (scenario as String).isNotEmpty) {
+    parts.add('Scenario: $scenario');
   }
   // 🔒 私密卡（剧场模式 A1）：仅进本角色的 system 侧（稳定前缀，吃 prompt 缓存）；
   // 其他角色的私密由隔离断言兜底（chat/isolation.dart）。缺省键不产生。
@@ -238,6 +244,72 @@ String renderStoryString(Map<String, dynamic> card,
     parts.add(persona);
   }
   return parts.join('\n\n');
+}
+
+// ─── 宏、示例对话与卡片附加提示 ──────────────────────────────────────────────
+
+/// What the macros stand for in a prompt built for [card]'s character:
+/// {{char}} is that character, {{user}} the player, and the last-message
+/// macros read [history] as this character's prompt sees it.
+MacroContext promptMacroContext(
+  Map<String, dynamic> card,
+  PlayerPersona player, [
+  Iterable<Map<String, Object?>> history = const [],
+]) {
+  String text(String key) => card[key]?.toString() ?? '';
+  String last(bool Function(Object? role) wanted) {
+    for (final m in history.toList().reversed) {
+      if (wanted(m['role'])) return m['content']?.toString() ?? '';
+    }
+    return '';
+  }
+
+  return MacroContext(
+    char: text('name'),
+    user: player.promptName,
+    persona: player.description.trim(),
+    description: text('description'),
+    personality: text('personality'),
+    scenario: text('scenario'),
+    mesExamples: text('mes_example'),
+    lastMessage: last((_) => true),
+    lastUserMessage: last((role) => role == 'user'),
+    lastCharMessage: last((role) => role == 'assistant'),
+  );
+}
+
+final _exampleStart =
+    RegExp(r'^[ \t]*<START>[ \t]*$', caseSensitive: false, multiLine: true);
+
+/// SillyTavern example dialogue: blocks separated by `<START>` lines.
+/// Returns the non-empty blocks joined by a blank line, without the markers.
+String formatExampleDialogue(String raw) => raw
+    .split(_exampleStart)
+    .map((block) => block.trim())
+    .where((block) => block.isNotEmpty)
+    .join('\n\n');
+
+/// A card's Character's Note (`extensions.depth_prompt`): text inserted into
+/// the chat at a depth, with a role. Null when the card has none.
+PromptSegment? characterNoteSegment(Map<String, dynamic> card) {
+  final extensions = card['extensions'];
+  if (extensions is! Map) return null;
+  final note = extensions['depth_prompt'];
+  if (note is! Map) return null;
+  final prompt = note['prompt'];
+  if (prompt is! String || prompt.trim().isEmpty) return null;
+  final depth = note['depth'];
+  final role = note['role'];
+  return PromptSegment(
+    identifier: 'character_note',
+    content: prompt,
+    role: const {'system', 'user', 'assistant'}.contains(role)
+        ? role as String
+        : 'system',
+    position: 'in_chat',
+    depth: depth is num && depth >= 0 ? depth.toInt() : 4,
+    order: 190,
+  );
 }
 
 // ─── Author's Note ────────────────────────────────────────────────────────────
@@ -273,7 +345,10 @@ class AuthorsNote {
 /// 2. 收集 registry relative 片段 → 合并为 system 块
 /// 3. 附加 memory / worldbook / vector memories
 /// 4. 裁剪历史（token 预算）
-/// 5. 插入 in_chat 片段（含 Author's Note）到历史指定深度
+/// 5. 插入 in_chat 片段（Author's Note、角色注释、世界书）到历史指定深度
+/// 6. 追加卡片的后置指令
+///
+/// 卡片、世界书、作者注里的宏按 [player] 与本角色展开。
 List<Map<String, dynamic>> buildMessages(
   Map<String, dynamic> card,
   List<Map<String, dynamic>> worldbookEntries,
@@ -289,22 +364,32 @@ List<Map<String, dynamic>> buildMessages(
   AuthorsNote? authorsNote,
   List<AuthorsNote>? authorsNotes,
   String persona = '',
+  PlayerPersona player = const PlayerPersona(),
   ContextTruncate? truncate,
 }) {
   maxContextTokens ??= 8192; // settings.chat.max_context_tokens
 
   // 1) Story string（M2-B7 S4：角色 prompt 宏先展开，防宏残留进 LLM）
+  // {{char}} / {{user}} 等按本角色与玩家设定展开。
+  final macros = promptMacroContext(card, player, history);
+  String expand(String text) => expandMacros(text, context: macros);
   final charName = (card['name'] ?? '') as String;
-  final story = expandMacros(
-      renderStoryString(card, persona: persona, charName: charName));
+  final story =
+      expand(renderStoryString(card, persona: persona, charName: charName));
 
   // 2) Registry relative 片段
   final relativeParts = <String>[];
   if (story.isNotEmpty) relativeParts.add(story);
+  // 玩家设定（酒馆的 persona 描述），紧跟角色设定
+  final playerText = expand(player.description.trim());
+  if (playerText.isNotEmpty) {
+    relativeParts.add('[User Persona · ${player.promptName}]\n$playerText');
+  }
   // mes_example：角色卡对话样例（few-shot），作为 system 的独立段落
-  final mesExample = card['mes_example']?.toString() ?? '';
-  if (mesExample.trim().isNotEmpty) {
-    relativeParts.add('[Conversation Example]\n${expandMacros(mesExample)}');
+  final mesExample =
+      formatExampleDialogue(card['mes_example']?.toString() ?? '');
+  if (mesExample.isNotEmpty) {
+    relativeParts.add('[Conversation Example]\n${expand(mesExample)}');
   }
   final reg = registry;
   if (reg != null) {
@@ -325,7 +410,7 @@ List<Map<String, dynamic>> buildMessages(
       .toList();
 
   String joinEntries(List<Map<String, dynamic>> entries) => entries
-      .map((e) => e['content']?.toString() ?? '')
+      .map((e) => expand(e['content']?.toString() ?? ''))
       .where((c) => c.isNotEmpty)
       .join('\n\n');
 
@@ -363,9 +448,8 @@ List<Map<String, dynamic>> buildMessages(
       maxResponseTokens: maxResponseTokens,
     );
   }
-  final chatMessages = trimmed
-      .map((m) => {'role': m['role'], 'content': m['content']})
-      .toList();
+  final chatMessages =
+      trimmed.map((m) => {'role': m['role'], 'content': m['content']}).toList();
 
   // 5) 插入 in_chat 片段
   final inChatSegments = <PromptSegment>[];
@@ -378,7 +462,7 @@ List<Map<String, dynamic>> buildMessages(
     final e = inChatEntries[i];
     inChatSegments.add(PromptSegment(
       identifier: 'worldbook_in_chat_$i',
-      content: e['content']?.toString() ?? '',
+      content: expand(e['content']?.toString() ?? ''),
       role: 'system',
       position: 'in_chat',
       depth: (e['depth'] as num?)?.toInt() ?? 0,
@@ -396,13 +480,29 @@ List<Map<String, dynamic>> buildMessages(
       if (notes[i].shouldInject(userCount)) {
         inChatSegments.add(PromptSegment(
           identifier: 'authors_note_$i',
-          content: notes[i].content,
+          content: expand(notes[i].content),
           role: notes[i].role,
           position: 'in_chat',
           depth: notes[i].depth,
           order: 200,
         ));
       }
+    }
+  }
+
+  // 角色注释（卡片 extensions.depth_prompt）
+  final characterNote = characterNoteSegment(card);
+  if (characterNote != null) {
+    final content = expand(characterNote.content);
+    if (content.trim().isNotEmpty) {
+      inChatSegments.add(PromptSegment(
+        identifier: characterNote.identifier,
+        content: content,
+        role: characterNote.role,
+        position: 'in_chat',
+        depth: characterNote.depth,
+        order: characterNote.order,
+      ));
     }
   }
 
@@ -413,6 +513,13 @@ List<Map<String, dynamic>> buildMessages(
         ? 0
         : chatMessages.length - seg.depth;
     chatMessages.insert(insertPos, {'role': seg.role, 'content': seg.content});
+  }
+
+  // 6) 后置指令（post_history_instructions）：放在聊天记录之后，离回复最近
+  final postHistory =
+      expand(card['post_history_instructions']?.toString() ?? '').trim();
+  if (postHistory.isNotEmpty) {
+    chatMessages.add({'role': 'system', 'content': postHistory});
   }
 
   return [...systemMessages, ...chatMessages];

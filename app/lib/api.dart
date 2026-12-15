@@ -28,6 +28,8 @@ import 'core/agent_binding.dart';
 import 'core/card_art.dart';
 import 'core/cards.dart';
 import 'core/multi_character.dart';
+import 'core/persona.dart';
+import 'core/services/persona_store.dart' as persona_store;
 import 'core/session_contract.dart';
 import 'core/session_model_overrides.dart';
 import 'core/backup_package.dart';
@@ -73,6 +75,7 @@ import 'models.dart';
 export 'api/chat_contract.dart';
 export 'api/library_contract.dart';
 export 'core/multi_character.dart';
+export 'core/persona.dart';
 export 'api/resource_lock.dart' show ResourceWriteLock, resourceWriteLockPath;
 export 'core/agent_binding.dart'
     show
@@ -116,6 +119,7 @@ part 'api/manuscript.dart';
 part 'api/writing.dart';
 part 'api/writing_agent.dart';
 part 'api/writing_agent_execution.dart';
+part 'api/persona.dart';
 
 /// 本地数据访问层（替代 REST ApiClient）。
 class ApiClient {

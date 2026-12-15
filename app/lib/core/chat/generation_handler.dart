@@ -60,6 +60,7 @@ import '../turn_commit_buffer.dart';
 import '../turn_repository.dart';
 import '../turn_working_copy.dart';
 import '../prompt.dart';
+import '../services/persona_store.dart';
 
 export 'character_turn.dart'
     show
@@ -748,6 +749,8 @@ Future<List<SpeakerResult>> _handleUserLegacy(
         turnSnapshotDigest({'operation': logicalOperationId}).substring(0, 8),
         radix: 16));
   }
+  // 玩家设定一轮读一次，本轮每个发言角色用同一份。
+  final player = await readPlayerPersona();
   final selectedSpeakers = {
     for (final owner in plan.speakers)
       owner: (
@@ -1543,6 +1546,7 @@ Future<List<SpeakerResult>> _handleUserLegacy(
         directorVisiblePrompt: directorBatch?.publicPrompt,
         cardRevisionId: bindings[sp],
         card: card,
+        player: player,
         ctx: ctx,
         defaultProvider: defaultProvider,
         chatText: chatText,

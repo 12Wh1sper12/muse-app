@@ -57,6 +57,13 @@ Flutter UI（app/lib/ui/）
 - **作品类型**：`scenarios.kind` 为 `game`（副本）或 `book`（书），由触发器拒绝其他值；接口不提供改类型；术语对照见 [GLOSSARY.md](GLOSSARY.md)。
 - **生成代码**：`app/lib/core/db/app_database.g.dart` 由 `build_runner` 生成，禁止手改；任何 schema 改动须同步维护迁移链、备份往返与迁移测试。
 - **启动链路**：`main.dart` → `initializeBusinessRuntime()`（`application/bootstrap.dart`）→ `MuseStartup` / `MuseApp`（`ui/muse_app.dart`），负责数据库初始化、偏好迁移、资源恢复与错误重试界面。首页是 `MuseHome`（`ui/home/muse_home.dart`，底部导航 游戏 | 写作 | 角色）；旧首页 `WorkspaceTabs` 只在 `MuseApp(legacyHome: true)` 下出现，阶段 7 删除。
+- **卡片进提示词**（`core/prompt.dart`，与酒馆一致）：
+  - 卡片的系统提示放最前，不顶掉描述、性格、场景；
+  - 玩家设定紧跟角色设定；
+  - 示例对话去掉 `<START>` 分隔；
+  - 角色注释（`extensions.depth_prompt`）按深度和身份插进聊天记录；
+  - 后置指令放在聊天记录之后。
+  - 卡片、世界书、作者注和玩家输入里的 `{{char}}`、`{{user}}` 等宏，按本轮发言角色和玩家设定展开（`core/macro.dart`）。
 - **角色卡导入**：只从角色库（`ui/roster/roster_import_page.dart`）进入。导入时按规则初筛多角色卡（标签、设定里的“扮演所有 NPC / 旁白”等说法、列出的多个角色名），不调用 AI；标记写进卡片 JSON 的 `extensions.muse`（`multi_character`、`seat`），随卡片修订和备份一起保存，不改 schema。拆分交给导演（阶段 6）。
 - **视觉规范**：不设视觉契约。[DESIGN.md](DESIGN.md)（V3.1）已废弃，仅作历史参考；UI 测试只断言行为，不锁定颜色、尺寸、字阶与动效。
 - **核心协议文档**：

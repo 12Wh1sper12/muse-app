@@ -3,34 +3,127 @@
 // 支持（大小写不敏感）：
 // - {{time}} / {{date}} / {{datetime}}：当前时间（clock 可注入，默认 DateTime.now）
 // - {{random:a-b}}：闭区间随机整数（含端点），如 {{random:1-100}}
+// - {{random:A,B,C}} / {{random::A::B}}：酒馆写法，从列表里随机取一个
 // - {{pick::A::B::C}}：从候选项随机取一个（:: 分隔，兼容逗号/竖线/分号分隔）
 // - {{roll:XdY}}：X 个 Y 面骰点数之和，如 {{roll:2d6}}（X 缺省为 1，如 {{roll:d20}}）
-// 未知宏（含 {{user}} / {{char}}）原样保留。
+// - {{// 注释}}、{{trim}}（连同两侧换行删掉）、{{newline}}、{{noop}}
+//
+// 传入 [MacroContext] 时还展开（与酒馆一致）：
+// - {{char}} / {{user}}，以及旧写法 <BOT> / <CHAR> / <USER>
+// - {{description}} / {{personality}} / {{scenario}} / {{persona}} /
+//   {{mesExamples}}：先插入原文，原文里的 {{char}} 等再一起展开
+// - {{lastMessage}} / {{lastUserMessage}} / {{lastCharMessage}}
+// - {{original}}：Muse 没有可被覆盖的全局提示，展开为空
+// 不传 [MacroContext] 时 {{char}} / {{user}} 等原样保留；其他未知宏也原样保留。
 //
 // 约束：纯 Dart，不 import Flutter；随机源 Random 可注入（测试固定种子）。
 library;
 
 import 'dart:math';
 
+/// What the SillyTavern name and card macros stand for in one prompt.
+///
+/// [char] is the character who speaks this turn and [user] the player's
+/// name. The text fields are inserted as written; macros inside them expand
+/// in the same call.
+class MacroContext {
+  final String char;
+  final String user;
+  final String persona;
+  final String description;
+  final String personality;
+  final String scenario;
+  final String mesExamples;
+  final String lastMessage;
+  final String lastUserMessage;
+  final String lastCharMessage;
+
+  const MacroContext({
+    required this.char,
+    required this.user,
+    this.persona = '',
+    this.description = '',
+    this.personality = '',
+    this.scenario = '',
+    this.mesExamples = '',
+    this.lastMessage = '',
+    this.lastUserMessage = '',
+    this.lastCharMessage = '',
+  });
+}
+
+final _macro = RegExp(r'\{\{\s*(.+?)\s*\}\}');
+final _comment = RegExp(r'\{\{//[\s\S]*?\}\}');
+final _trim =
+    RegExp(r'(?:\r?\n)*\{\{\s*trim\s*\}\}(?:\r?\n)*', caseSensitive: false);
+final _cardText = RegExp(
+    r'\{\{\s*(description|personality|scenario|persona|mesexamples)\s*\}\}',
+    caseSensitive: false);
+final _legacyTag = RegExp(r'<(USER|BOT|CHAR)>', caseSensitive: false);
+
 /// 展开文本中的已知宏；未知宏原样保留。
 ///
 /// [random] 随机源（默认 `Random()`，测试传固定种子 `Random(seed)`）。
 /// [clock] 时间源（默认 `DateTime.now`，测试注入固定时间）。
-String expandMacros(String text, {Random? random, DateTime Function()? clock}) {
-  if (!text.contains('{{')) return text;
+/// [context] 名字与卡片原文；不传时 {{char}} / {{user}} 等原样保留。
+String expandMacros(String text,
+    {Random? random, DateTime Function()? clock, MacroContext? context}) {
+  var out = text;
+  if (context != null) {
+    out = out.replaceAllMapped(_cardText, (m) {
+      return switch (m.group(1)!.toLowerCase()) {
+        'description' => context.description,
+        'personality' => context.personality,
+        'scenario' => context.scenario,
+        'persona' => context.persona,
+        _ => context.mesExamples,
+      };
+    });
+    out = out.replaceAllMapped(
+        _legacyTag,
+        (m) =>
+            m.group(1)!.toUpperCase() == 'USER' ? context.user : context.char);
+  }
+  if (!out.contains('{{')) return out;
+  out = out.replaceAll(_comment, '').replaceAll(_trim, '');
   final rng = random ?? Random();
   final now = clock != null ? clock() : DateTime.now();
-  return text.replaceAllMapped(
-    RegExp(r'\{\{\s*(.+?)\s*\}\}'),
-    (m) => _expandOne(m.group(1) ?? '', rng, now) ?? m.group(0)!,
+  return out.replaceAllMapped(
+    _macro,
+    (m) => _expandOne(m.group(1) ?? '', rng, now, context) ?? m.group(0)!,
   );
 }
 
-String? _expandOne(String inner, Random rng, DateTime now) {
+String? _expandOne(
+    String inner, Random rng, DateTime now, MacroContext? context) {
   final colon = inner.indexOf(':');
   final name =
       (colon < 0 ? inner : inner.substring(0, colon)).trim().toLowerCase();
   final arg = colon < 0 ? '' : inner.substring(colon + 1);
+  if (colon < 0) {
+    switch (name) {
+      case 'newline':
+        return '\n';
+      case 'noop':
+        return '';
+    }
+    if (context != null) {
+      switch (name) {
+        case 'char':
+          return context.char;
+        case 'user':
+          return context.user;
+        case 'lastmessage':
+          return context.lastMessage;
+        case 'lastusermessage':
+          return context.lastUserMessage;
+        case 'lastcharmessage':
+          return context.lastCharMessage;
+        case 'original':
+          return '';
+      }
+    }
+  }
   switch (name) {
     case 'time':
       if (arg.trim().isNotEmpty) return null;
@@ -42,7 +135,12 @@ String? _expandOne(String inner, Random rng, DateTime now) {
       if (arg.trim().isNotEmpty) return null;
       return '${_fmtDate(now)} ${_fmtTime(now)}';
     case 'random':
-      return _expandRandom(arg, rng);
+      // 酒馆的 {{random}} 是从列表里挑一个；只有写成列表时才按列表处理，
+      // {{random:abc}} 这类单项写法照旧原样保留。
+      return _expandRandom(arg, rng) ??
+          (arg.contains(',') || arg.contains('::')
+              ? _expandPick(arg, rng)
+              : null);
     case 'pick':
       return _expandPick(arg, rng);
     case 'roll':

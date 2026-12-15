@@ -12,7 +12,8 @@ import 'tool_call.dart';
 export 'tool_call.dart';
 
 /// Marks a system message that must stay next to the latest chat turns
-/// (post-history instructions, Author's Notes, Character's Notes).
+/// (post-history instructions, Author's Notes, Character's Notes and
+/// worldbook entries inserted at a depth).
 ///
 /// Providers whose API keeps only one leading system prompt send these as
 /// user messages in place; every provider drops the key from the wire.

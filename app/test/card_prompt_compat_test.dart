@@ -246,6 +246,7 @@ void main() {
           card(depthPrompt: {'prompt': '角色注释', 'depth': 1}),
           const [
             {'content': '世界书深度条目', 'position': 'in_chat', 'depth': 0},
+            {'content': '世界书角色后条目', 'position': 'after_char'},
           ],
           history,
           authorsNote: const AuthorsNote(content: '作者注', interval: 1));
@@ -253,9 +254,10 @@ void main() {
           out.singleWhere((m) => m['content'] == text);
       expect(find('角色注释')[chatAnchoredKey], isTrue);
       expect(find('作者注')[chatAnchoredKey], isTrue);
-      // Only the three kinds asked for; the leading system prompt and other
-      // in-chat entries keep their plain shape.
-      expect(find('世界书深度条目').containsKey(chatAnchoredKey), isFalse);
+      expect(find('世界书深度条目')[chatAnchoredKey], isTrue);
+      // The leading system prompt, with the lore that belongs in it, keeps
+      // its plain shape.
+      expect(out.first['content'], contains('世界书角色后条目'));
       expect(out.first.containsKey(chatAnchoredKey), isFalse);
       // A note that already speaks as user or assistant needs no marker.
       final asUser = buildMessages(

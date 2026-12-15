@@ -131,13 +131,14 @@ void main() {
     });
   });
 
-  group('贴着最近对话的 system 消息（后置指令、作者注、角色注释）', () {
+  group('贴着最近对话的 system 消息（后置指令、作者注、角色注释、按深度插入的世界书）', () {
     const anchored = [
       {'role': 'system', 'content': 'sys'},
       {'role': 'user', 'content': 'u1'},
       {'role': 'system', 'content': '作者注', chatAnchoredKey: true},
       {'role': 'assistant', 'content': 'a1'},
-      {'role': 'system', 'content': '世界书深度条目'},
+      {'role': 'system', 'content': '注册表片段'},
+      {'role': 'system', 'content': '世界书深度条目', chatAnchoredKey: true},
       {'role': 'user', 'content': 'u2'},
       {'role': 'system', 'content': '后置指令', chatAnchoredKey: true},
     ];
@@ -151,11 +152,12 @@ void main() {
       final p =
           AnthropicProvider(id: 'a', label: 'A', model: 'c', httpClient: client);
       await p.streamWithResult(wireInput(anchored));
-      expect(captured!['system'], 'sys\n世界书深度条目');
+      expect(captured!['system'], 'sys\n注册表片段');
       expect(captured!['messages'], [
         {'role': 'user', 'content': 'u1'},
         {'role': 'user', 'content': '作者注'},
         {'role': 'assistant', 'content': 'a1'},
+        {'role': 'user', 'content': '世界书深度条目'},
         {'role': 'user', 'content': 'u2'},
         {'role': 'user', 'content': '后置指令'},
       ]);

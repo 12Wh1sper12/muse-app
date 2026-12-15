@@ -432,7 +432,8 @@ class AnthropicProvider extends LLMModel {
       List<Map<String, dynamic>> messages, LLMParams params,
       {List<ToolDefinition>? tools, ToolChoiceConfig? toolChoice}) {
     // Anthropic 的 system 独立字段，其余是 conversation。
-    // 后置指令、作者注、角色注释（带 chatAnchoredKey）要贴着最近的对话，
+    // 后置指令、作者注、角色注释、按深度插入的世界书条目（带 chatAnchoredKey）
+    // 要贴着最近的对话，
     // 合进最前面的 system 就失去了位置，所以按用户身份就地发送。
     bool anchored(Map<String, dynamic> m) =>
         m['role'] == 'system' && m[chatAnchoredKey] == true;

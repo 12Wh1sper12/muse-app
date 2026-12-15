@@ -314,7 +314,9 @@ PromptSegment? characterNoteSegment(Map<String, dynamic> card) {
 }
 
 bool _anchoredSegment(String identifier) =>
-    identifier == 'character_note' || identifier.startsWith('authors_note_');
+    identifier == 'character_note' ||
+    identifier.startsWith('authors_note_') ||
+    identifier.startsWith('worldbook_in_chat_');
 
 // ─── Author's Note ────────────────────────────────────────────────────────────
 
@@ -519,8 +521,8 @@ List<Map<String, dynamic>> buildMessages(
     chatMessages.insert(insertPos, {
       'role': seg.role,
       'content': seg.content,
-      // 作者注和角色注释要贴着最近的对话；只有一个 system 字段的服务商
-      // （Anthropic）按用户身份就地发送。
+      // 作者注、角色注释和按深度插入的世界书条目要贴着最近的对话；只有一个
+      // system 字段的服务商（Anthropic）按用户身份就地发送。
       if (seg.role == 'system' && _anchoredSegment(seg.identifier))
         chatAnchoredKey: true,
     });

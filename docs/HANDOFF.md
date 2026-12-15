@@ -99,12 +99,13 @@
      （截断续写 `resumePartial` 要核实原来那次生成，两者分开）。
    - 只能接最后一条 AI 消息，否则回合拒绝（`TurnRepositoryScopeException`）。
    - 输入栏空着时的"继续"（`continueConversation`）不变，仍是让 AI 另说一条。
-2. **用 Claude 模型时，后置指令、作者注和角色注释按用户身份就地发送。**
-   - `buildMessages` 给这三样（只限 system 身份的）打 `chatAnchoredKey` 标记；
-     Anthropic 适配把带标记的消息改成 user 留在原位，其余 system 仍合并进 system 字段。
+2. **用 Claude 模型时，后置指令、作者注、角色注释和按深度插入的世界书条目按用户身份
+   就地发送。**
+   - `buildMessages` 给这几样（只限 system 身份的）打 `chatAnchoredKey` 标记；
+     Anthropic 适配把带标记的消息改成 user 留在原位（世界书条目留在原来的深度），
+     其余 system 仍合并进 system 字段。
    - OpenAI 兼容端只去掉标记，身份和位置不变。
-   - 世界书"按深度插入"的条目和提示词注册表的 in_chat 片段没打标记，在 Claude 上仍
-     合并进 system；要不要一起改，等用户决定。
+   - 提示词注册表的 in_chat 片段（如导演指令）没打标记，在 Claude 上仍合并进 system。
 
 ## 4. 阶段 5（游戏模式）的范围
 

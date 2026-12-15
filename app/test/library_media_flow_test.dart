@@ -11,7 +11,7 @@ import 'package:muse_app/api.dart';
 import 'package:muse_app/application/chat_draft_store.dart';
 import 'package:muse_app/application/chat_session.dart';
 import 'package:muse_app/core/db/app_database.dart';
-import 'package:muse_app/main_bookshelf_candidate.dart' show BookshelfCandidateApi;
+import 'support/bookshelf_candidate_fixture.dart' show BookshelfCandidateApi;
 import 'package:muse_app/ui/characters/character_detail_page.dart';
 import 'package:muse_app/ui/characters/character_library_page.dart';
 import 'package:muse_app/ui/components/muse_components.dart';

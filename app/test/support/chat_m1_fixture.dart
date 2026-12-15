@@ -1,10 +1,10 @@
 // Acceptance bootstrap only. Production main never imports or seeds this data.
 import 'dart:convert';
 import 'package:drift/drift.dart';
-import '../api.dart';
-import '../core/db/app_database.dart';
-import '../core/engine.dart';
-import 'bootstrap.dart';
+import 'package:muse_app/api.dart';
+import 'package:muse_app/core/db/app_database.dart';
+import 'package:muse_app/core/engine.dart';
+import 'package:muse_app/application/bootstrap.dart';
 import 'p0c_lab_fixture.dart' show p0cParagraph;
 
 const m1ShortOpening = '雨停在你推门的那一刻。陆知遥从旧书里抬起头，将一封没有署名的信推到灯下。\n\n'

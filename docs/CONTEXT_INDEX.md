@@ -9,7 +9,7 @@
 | 应用版本 | `0.1.0+1`（`app/pubspec.yaml`、`app/lib/ui/settings/app_version.dart`） |
 | 持久化契约 | SQLite schema **v30** · JSON 备份格式 **6** · 便携资源封装 **1** · 有效历史 digest **v2** |
 | UI 视觉基线 | 不设视觉契约；现有 `ui/` 实现为 V3.1 深浅双主题（`DESIGN.md` 已废弃，仅作参考），UI 测试只断言行为 |
-| 生产入口 | `app/lib/main.dart` → `initializeBusinessRuntime()` → `MuseStartup` / `MuseApp` |
+| 生产入口 | `app/lib/main.dart` → `initializeBusinessRuntime()` → `MuseStartup` / `MuseApp`；`lib/` 只放这一个入口，测试夹具在 `app/test/support/`，性能探针在 `app/benchmark/` |
 | 核心防护 | 纯 Dart `core/` 门禁、纯展示 `ui/theme/` + `ui/components/` 门禁、POSIX `EINTR` SQLite 并发写重试 |
 | CI 工作流 | `.github/workflows/flutter_ci.yml`（whitespace 检查、架构边界检查、analyze、全量测试） |
 

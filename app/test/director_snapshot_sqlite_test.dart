@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muse_app/api.dart';
-import 'package:muse_app/application/chat_m26dr1_fixture.dart';
+import 'support/chat_m26dr1_fixture.dart';
 import 'package:muse_app/core/chat/game_engine_store.dart';
 import 'package:muse_app/core/chat/director.dart';
 import 'package:muse_app/core/chat/story_line.dart';

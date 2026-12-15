@@ -1,9 +1,9 @@
 // Independent synthetic data only; production main does not import this file.
 import 'dart:convert';
 import 'package:drift/drift.dart';
-import '../api.dart';
-import '../core/chat/story_line.dart';
-import '../core/db/app_database.dart';
+import 'package:muse_app/api.dart';
+import 'package:muse_app/core/chat/story_line.dart';
+import 'package:muse_app/core/db/app_database.dart';
 
 const snapshotEventId = 'm26dr1-defined-event';
 const snapshotActorA =

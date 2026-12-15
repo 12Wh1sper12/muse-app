@@ -1,13 +1,13 @@
 // Dedicated persistent M2-4 acceptance data. Never imported by production main.
 import 'dart:io';
 import 'package:drift/drift.dart';
-import '../api.dart';
-import '../models.dart';
-import '../core/db/app_database.dart';
-import '../core/engine.dart';
-import '../core/chat/chat_recovery_identity.dart';
-import 'bootstrap.dart';
-import 'chat_recovery_store.dart';
+import 'package:muse_app/api.dart';
+import 'package:muse_app/models.dart';
+import 'package:muse_app/core/db/app_database.dart';
+import 'package:muse_app/core/engine.dart';
+import 'package:muse_app/core/chat/chat_recovery_identity.dart';
+import 'package:muse_app/application/bootstrap.dart';
+import 'package:muse_app/application/chat_recovery_store.dart';
 
 Future<ApiClient> createChatM24Fixture(
     String path, ChatRecoveryStore recovery) async {

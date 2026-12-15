@@ -11,7 +11,7 @@
 //   - api/messages.dart    消息读取/编辑/删除/分支版本
 //   - api/backup.dart      备份导出/导入（全库 JSON）
 //   - api/worldbooks.dart  独立世界书库
-//   - api/novels.dart      小说 + 旧剧本包（共享 scenarios 表）
+//   - api/novels.dart      小说（作品，scenarios 表）
 //   - api/manuscript.dart  手稿章节（写作面 W1/W2/W3）+ creatorBrief
 //   - api/game.dart        游戏侧：角色直开单聊、幂等创建、会话列表
 import 'dart:convert';

@@ -8,7 +8,7 @@ import 'package:muse_app/api.dart';
 import 'package:muse_app/application/chat_draft_store.dart';
 import 'package:muse_app/application/chat_session.dart';
 import 'package:muse_app/core/db/app_database.dart';
-import 'package:muse_app/main_bookshelf_candidate.dart'
+import 'support/bookshelf_candidate_fixture.dart'
     show BookshelfCandidateApi, seedBookshelfCandidate;
 import 'package:muse_app/ui/library/bookshelf_candidate_page.dart';
 import 'package:muse_app/ui/library/library_navigation.dart';

@@ -3,11 +3,11 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
-import '../api.dart';
-import '../core/db/app_database.dart';
-import '../core/engine.dart';
-import 'bootstrap.dart';
-import 'chat_session.dart';
+import 'package:muse_app/api.dart';
+import 'package:muse_app/core/db/app_database.dart';
+import 'package:muse_app/core/engine.dart';
+import 'package:muse_app/application/bootstrap.dart';
+import 'package:muse_app/application/chat_session.dart';
 
 const p0cParagraph = '*她拂去书页上的雨水，抬头望向窗外。*'
     '夜色沉在旧城的屋檐下，远处有钟声缓缓传来。'

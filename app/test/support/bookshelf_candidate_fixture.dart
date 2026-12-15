@@ -1,23 +1,12 @@
 import 'dart:ui' as ui;
-import 'package:flutter/material.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
-import 'api.dart';
-import 'application/bootstrap.dart';
-import 'application/chat_draft_file_store.dart';
-import 'application/chat_recovery_store.dart';
-import 'application/chat_session.dart';
-import 'application/chat_verified_draft_store.dart';
-import 'application/greeting_preview.dart';
-import 'core/card_art.dart';
-import 'core/chat/chat_recovery_identity.dart';
-import 'core/engine.dart';
-import 'ui/library/bookshelf_candidate_page.dart';
-import 'ui/library/library_navigation.dart';
-import 'ui/muse_theme.dart';
 
-/// Only this isolated entry redirects both artwork stores; no production API or
-/// user data-root change is needed for the visual candidate.
+import 'package:flutter/material.dart';
+import 'package:muse_app/api.dart';
+import 'package:muse_app/application/greeting_preview.dart';
+import 'package:muse_app/core/card_art.dart';
+
+/// Test-only API that redirects both artwork stores into [resourceRoot]; no
+/// production API or user data-root change is needed.
 class BookshelfCandidateApi extends ApiClient {
   final String resourceRoot;
   BookshelfCandidateApi(super.db, this.resourceRoot)
@@ -25,37 +14,6 @@ class BookshelfCandidateApi extends ApiClient {
   @override
   Future<CardArtStore?> get coverStore async =>
       CardArtStore(resourceRoot, subdir: novelCoverDir);
-}
-
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  const empty = bool.fromEnvironment('BOOKSHELF_CANDIDATE_EMPTY');
-  final dir = await getApplicationDocumentsDirectory();
-  const name = empty ? 'bookshelf_fui2v_empty' : 'bookshelf_fui2v_candidate';
-  final root = p.join(dir.path, name);
-  final engine =
-      await Engine.initForTesting(filePath: p.join(dir.path, '$name.db'));
-  final api = BookshelfCandidateApi(engine.db, root);
-  await recoverBusinessFiles(api);
-  if (!empty && (await api.listNovels()).isEmpty) {
-    await seedBookshelfCandidate(api);
-  }
-  final recovery = ChatRecoveryStore(p.join(root, 'recovery'));
-  final drafts = ChatDraftFileStore(p.join(root, 'drafts'));
-  await drafts.pruneTempFiles();
-  runApp(MaterialApp(
-      title: 'muse · 书架候选',
-      debugShowCheckedModeBanner: false,
-      theme: museTheme(),
-      home: BookshelfCandidatePage(
-          api: api,
-          navigation: LibraryNavigation(
-              api: api,
-              versionHistory: MessageVersionHistory(engine.db),
-              recoveryStore: recovery,
-              draftStore: ChatVerifiedDraftStore(
-                  drafts, recovery, ChatRecoveryIdentity(engine.db),
-                  directoryPath: p.join(root, 'drafts'))))));
 }
 
 /// Clearly scoped acceptance records, written through the actual business API.

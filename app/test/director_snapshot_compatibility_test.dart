@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muse_app/application/chat_m26dr1_fixture.dart';
+import 'support/chat_m26dr1_fixture.dart';
 import 'package:muse_app/core/chat/game_engine_structure.dart';
 import 'package:muse_app/core/chat/director.dart';
 

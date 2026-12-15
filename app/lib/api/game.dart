@@ -556,23 +556,6 @@ extension ApiGame on ApiClient {
     return out;
   }
 
-  /// 某角色卡可继续的单聊（最近有效消息优先；无消息新会话按创建时间次之）。
-  Future<GameSessionSummary?> latestGameChatForCard(String cardId) async {
-    final chats = await gameChatsForCard(cardId);
-    return chats.isEmpty ? null : chats.first;
-  }
-
-  /// 该卡的全部历史单聊（“历史对话”菜单用，最近在前）。
-  Future<List<GameSessionSummary>> gameChatsForCard(String cardId) async {
-    final sessions = await listGameSessions();
-    return sessions
-        .where((s) =>
-            s.mode == 'single' &&
-            s.memberIds.length == 1 &&
-            s.memberIds.first == cardId)
-        .toList();
-  }
-
   Future<Map<String, String>> _novelNameMap() async {
     final rows = await _db.select(_db.scenarios).get();
     return {for (final r in rows) r.id: r.name};

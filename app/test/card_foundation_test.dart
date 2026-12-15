@@ -458,23 +458,10 @@ void main() {
     expect((await api.listCardRevisions('legacy')).length, 2);
   });
 
-  test('template and scenario clone both publish initial revisions', () async {
+  test('template cards publish an initial revision', () async {
     final template = await api.createCardFromTemplate('narrator');
     expect((await api.listCardRevisions(template['id'])).single.sourceStatus,
         'created');
-    final scenario = await api.saveScenario(name: 'scenario', data: {
-      'version': 1,
-      'cards': [
-        {
-          'name': 'ensemble',
-          'unknown': {'x': 3}
-        }
-      ],
-    });
-    final session = await api.createSessionFromScenario(scenario);
-    expect(session.memberIds, hasLength(1));
-    expect((await api.listCardRevisions(session.memberIds.single)).single.data,
-        jsonEncode(await api.getCard(session.memberIds.single)));
   });
 
   test('resource paths reject traversal and URLs', () {

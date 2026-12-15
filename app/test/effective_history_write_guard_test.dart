@@ -25,16 +25,6 @@ const _reviewedWrites = {
   // The director ledger is a variant. Its receipt changes only provenance.
   'core/chat/generation_handler.dart:_handleUserLegacy': ['into'],
   'core/chat/director_batch.dart:save': ['update'],
-  // Standalone acceptance entrypoints seed purpose-specific test data.
-  'application/chat_m1_fixture.dart:createChatM1Fixture': ['into'],
-  'application/chat_m24_fixture.dart:createChatM24Fixture': ['into'],
-  'application/chat_m26dr1_fixture.dart:createSnapshotAcceptanceFixture': [
-    'into'
-  ],
-  'application/chat_m27_fixture.dart:seedM27': ['insertAll', 'into'],
-  'application/p0c_lab_fixture.dart:create': ['into', 'update', 'sql'],
-  'main_phase4b_acceptance.dart:_seedHistoricalSchema': ['sql'],
-  'main_worldbook_b2_acceptance.dart:main': ['into'],
 };
 
 void main() {

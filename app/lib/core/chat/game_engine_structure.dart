@@ -67,7 +67,7 @@ Map<String, dynamic> splitLegacyGameEngineBlob(Map<String, dynamic> legacy) {
   };
 }
 
-/// 剥离运行时字段，得到纯用户配置（用作小说级底座 / 剧本包导出 / 迁移 overrides）。
+/// 剥离运行时字段，得到纯用户配置（用作小说级底座 / 迁移 overrides）。
 /// - director 子键：剥运行时键（directorRuntimeKeys）
 /// - events[].status：剥除（status 属运行时）
 /// - actor_state 子键：剥除（当前值只存 actor_state 列）

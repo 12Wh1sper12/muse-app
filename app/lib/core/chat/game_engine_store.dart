@@ -121,14 +121,6 @@ Future<Map<String, dynamic>> loadGameEngineView(
   return view;
 }
 
-/// 读取会话生效配置的纯用户部分（剧本包导出 / UI-4 layers 用：
-/// 无运行时字段、无 actor_state）。
-Future<Map<String, dynamic>> loadEffectiveUserConfig(
-    AppDatabase db, Conversation row) async {
-  final view = await loadGameEngineView(db, row);
-  return normalizeGameEngineConfig(view);
-}
-
 /// 读取配置分层（UI-4「共享值 + 覆盖项」渲染用）：
 /// {novel: 小说级 config（规范化）, overrides: 会话覆盖}。
 Future<Map<String, dynamic>> loadGameEngineConfigLayers(

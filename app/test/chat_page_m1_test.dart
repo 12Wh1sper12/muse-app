@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muse_app/api.dart';
-import 'package:muse_app/application/chat_m1_fixture.dart';
+import 'support/chat_m1_fixture.dart';
 import 'package:muse_app/application/chat_session.dart';
 import 'package:muse_app/application/chat_workspace.dart';
 import 'package:muse_app/core/chat/narrative_parser.dart';

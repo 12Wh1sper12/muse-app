@@ -1,8 +1,8 @@
 // M2-7 independent synthetic workloads. Never imported by production main.
 import 'dart:convert';
 import 'package:drift/drift.dart';
-import '../api.dart';
-import '../core/db/app_database.dart';
+import 'package:muse_app/api.dart';
+import 'package:muse_app/core/db/app_database.dart';
 import 'p0c_lab_fixture.dart' show p0cParagraph;
 
 const m27Eighty = 'eighty';

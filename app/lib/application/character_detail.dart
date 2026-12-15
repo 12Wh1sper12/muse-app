@@ -97,6 +97,21 @@ class CharacterDetailController extends ObservableState {
         await refresh();
       });
 
+  /// 卡里带的正则脚本，顺序和运行顺序一致。
+  List<CardRegexScript> get regexScripts {
+    final data = card?.data;
+    return data == null ? const [] : describeCardRegexScripts(data);
+  }
+
+  /// 打开或关掉一条正则脚本，存为卡的新修订。已经复制进作品的角色不受影响。
+  Future<void> setRegexScriptEnabled(CardRegexScript script, bool enabled) =>
+      _run(() async {
+        await api.setCardRegexScriptEnabled(cardId,
+            source: script.source, index: script.index, enabled: enabled);
+        markChanged();
+        await refresh();
+      });
+
   Future<List<NovelSummary>> listTargetNovels() => api.listNovelSummaries();
 
   Future<void> addToNovel(String targetNovelId) => _run(() async {

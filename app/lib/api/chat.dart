@@ -82,7 +82,8 @@ class ApiChatGateway extends ChatGateway {
         memberIds: memberIds,
         names: names,
         avatars: avatars,
-        cards: cards);
+        cards: cards,
+        player: await api.playerPersona());
   }
 
   @override

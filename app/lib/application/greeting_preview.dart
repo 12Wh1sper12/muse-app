@@ -1,5 +1,6 @@
 import '../api.dart';
 import '../core/macro.dart';
+import '../core/regex.dart';
 import '../core/util.dart' show newId;
 
 /// Ephemeral preview. No database/model writes occur until the first send.
@@ -16,14 +17,21 @@ class GreetingPreview {
   String? firstReply;
   GameChatOpening? _override;
 
+  /// 界面上显示的开场：按卡里只改显示的正则脚本处理，存进对话的仍是
+  /// [selected] 的原文。
+  final String Function(String text) displayText;
+
   GreetingPreview({
     required this.cardId,
     required this.name,
     this.avatarPath,
     String? operationId,
     required List<GameChatOpening> openings,
+    this.displayText = _same,
   })  : operationId = operationId ?? newId(),
         openings = List.unmodifiable(openings);
+
+  static String _same(String text) => text;
 
   static Future<GreetingPreview> load(ApiClient api, String cardId,
       {String? operationId}) async {
@@ -41,7 +49,18 @@ class GreetingPreview {
       scenario: card['scenario']?.toString() ?? '',
       mesExamples: card['mes_example']?.toString() ?? '',
     );
-    String render(String text) => expandMacros(text, context: macros);
+    // 开场按 AI 输出处理：改写层的脚本改要保存的原文，显示层只改显示。
+    final scripts = cardRegexScripts(card);
+    String render(String text) => applyRegexScripts(
+        expandMacros(text, context: macros), scripts,
+        placement: 'ai_output',
+        layers: const {RegexLayer.saved},
+        macros: macros);
+    String display(String text) => applyRegexScripts(text, scripts,
+        placement: 'ai_output',
+        layers: const {RegexLayer.display},
+        depth: 0,
+        macros: macros);
     final first = card['first_mes']?.toString() ?? '';
     final alternates = card['alternate_greetings'];
     final options = <GameChatOpening>[
@@ -58,7 +77,8 @@ class GreetingPreview {
         name: name,
         avatarPath: file?.path,
         operationId: operationId,
-        openings: options);
+        openings: options,
+        displayText: scripts.isEmpty ? _same : display);
   }
 
   GameChatOpening get selected =>
@@ -139,7 +159,8 @@ class GreetingPreview {
         name: current.name,
         avatarPath: current.avatarPath,
         operationId: id,
-        openings: options.map(opening).toList())
+        openings: options.map(opening).toList(),
+        displayText: current.displayText)
       ..index = index;
     if (record['override'] != null) {
       result.useOpening(opening(record['override']));

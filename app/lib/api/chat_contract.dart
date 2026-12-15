@@ -1,6 +1,7 @@
 import '../core/chat/story_line.dart';
 import '../core/chat/isolation.dart';
 import '../core/prompt.dart';
+import '../core/persona.dart';
 import '../models.dart';
 
 export '../core/chat/story_line.dart'
@@ -40,6 +41,9 @@ class ChatMetadata {
   final Map<String, String> names;
   final Map<String, String> avatars;
   final Map<String, Map<String, dynamic>> cards;
+
+  /// 玩家设定；显示层正则展开 {{user}} 时用它的名字。
+  final PlayerPersona player;
   const ChatMetadata({
     this.memberRevisions = const {},
     required this.name,
@@ -47,6 +51,7 @@ class ChatMetadata {
     required this.names,
     required this.avatars,
     required this.cards,
+    this.player = const PlayerPersona(),
   });
 }
 

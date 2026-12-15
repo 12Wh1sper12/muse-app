@@ -190,23 +190,20 @@ Map<String, dynamic> cardCompatibility(Map<String, dynamic> card) => {
             'personality',
             'scenario',
             'system_prompt',
-            'mes_example'
+            'post_history_instructions',
+            'mes_example',
+            'first_mes',
+            'alternate_greetings',
+            'regex_scripts',
           ].contains(key)
               ? 'effective_with_existing_prompt_rules'
               : key == 'character_book'
                   ? 'needs_mapping: existing entry rules only; unknown rules saved'
-                  : [
-                      'assets',
-                      'post_history_instructions',
-                      'first_mes',
-                      'alternate_greetings',
-                      'extensions'
-                    ].contains(key)
-                      ? 'needs_mapping: preserved; no new runtime behavior'
+                  : ['assets', 'extensions'].contains(key)
+                      ? 'needs_mapping: depth_prompt, talkativeness and regex_scripts used; other extensions preserved'
                       : 'saved_only',
       },
       'warnings': [
-        'system_prompt replaces default description/personality/scenario slot when nonempty',
         'unknown worldbook rules, macros and extensions are preserved, not certified compatible',
         if (card.containsKey('assets'))
           'V3 asset references preserved; external/resource packages unsupported',

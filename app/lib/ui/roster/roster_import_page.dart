@@ -9,6 +9,7 @@ import '../components/muse_motion.dart';
 import '../theme/muse_shell_tokens.dart';
 import 'card_portrait.dart';
 import 'multi_character_panel.dart';
+import 'regex_scripts_panel.dart';
 
 /// Imports a SillyTavern card into the library: pick a file or a link,
 /// read the preview, decide the multi-character mark, confirm. Parsing,
@@ -351,6 +352,13 @@ class _PreviewBody extends StatelessWidget {
           detection: view.multiCharacter,
           onChanged: onMarkChanged,
         ),
+        if (view.regexScripts.isNotEmpty) ...[
+          rule,
+          RegexScriptsPanel(
+            key: const Key('roster-import-regex'),
+            scripts: view.regexScripts,
+          ),
+        ],
         if (hasLore) ...[
           rule,
           Text('内嵌世界书',

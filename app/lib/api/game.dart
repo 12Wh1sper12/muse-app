@@ -126,6 +126,9 @@ class GameCardImportView {
   /// 文件里已经写好的多角色结论（比如从 Muse 导出的卡）；没有时为 null。
   final MultiCharacterMark? existingMark;
 
+  /// 卡里带的正则脚本；导入后默认按卡里的开关生效。
+  final List<CardRegexScript> regexScripts;
+
   const GameCardImportView({
     required this.preview,
     required this.name,
@@ -138,6 +141,7 @@ class GameCardImportView {
     required this.duplicates,
     this.multiCharacter = const MultiCharacterDetection(evidence: []),
     this.existingMark,
+    this.regexScripts = const [],
   });
 
   bool get hasDuplicates => duplicates.isNotEmpty;
@@ -265,6 +269,7 @@ extension ApiGame on ApiClient {
       duplicates: duplicates,
       multiCharacter: detectMultiCharacter(card),
       existingMark: readMultiCharacterMark(card),
+      regexScripts: describeCardRegexScripts(card),
     );
   }
 

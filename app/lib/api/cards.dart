@@ -802,6 +802,19 @@ extension ApiCards on ApiClient {
           String id, MultiCharacterMark mark) async =>
       updateCard(id, multiCharacterMarkPatch(mark));
 
+  /// 打开或关掉卡里的一条正则脚本（改脚本自己的 `disabled`），存为新修订。
+  Future<void> setCardRegexScriptEnabled(String id,
+      {required String source,
+      required int index,
+      required bool enabled}) async {
+    final card = await getCard(id);
+    if (card.isEmpty) throw StateError('card not found: $id');
+    await updateCard(
+        id,
+        cardRegexTogglePatch(card,
+            source: source, index: index, enabled: enabled));
+  }
+
   Future<Map<String, dynamic>> _saveCardRevision(
       String id, Map<String, dynamic> patch,
       {Iterable<String> removeKeys = const [], String? revisionId}) async {

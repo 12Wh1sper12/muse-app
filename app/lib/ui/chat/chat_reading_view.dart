@@ -240,8 +240,8 @@ class _ChatReadingViewState extends State<ChatReadingView> {
     final index = preview.index;
     final labels = ChatLabels.of(workspace);
     final text = preview.selected.text;
-    final prose = _prose(
-        _openingProse, 'opening-$index', text, false, brightness, style);
+    final prose = _prose(_openingProse, 'opening-$index',
+        preview.displayText(text), false, brightness, style);
     return (
       count: 3 + prose.count + (text.isEmpty ? 1 : 0),
       build: (row) {
@@ -291,7 +291,10 @@ class _ChatReadingViewState extends State<ChatReadingView> {
 
     final id = _messageId(message, index);
     final isStreaming = state.streamingIndex == index;
-    final prose = _prose(_messageProse, id, message.content,
+    final shown = widget.workspace.chat?.displayContent(message,
+            depth: state.messages.length - 1 - index) ??
+        message.content;
+    final prose = _prose(_messageProse, id, shown,
         isStreaming && !message.quarantined, theme.brightness, style);
     final paragraphs = Iterable<Widget>.generate(prose.count, prose.build);
     final palette = MusePaletteTheme.of(context);

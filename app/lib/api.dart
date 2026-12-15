@@ -28,6 +28,7 @@ import 'core/agent_binding.dart';
 import 'core/card_art.dart';
 import 'core/cards.dart';
 import 'core/multi_character.dart';
+import 'core/regex.dart';
 import 'core/persona.dart';
 import 'core/services/persona_store.dart' as persona_store;
 import 'core/session_contract.dart';
@@ -76,6 +77,8 @@ export 'api/chat_contract.dart';
 export 'api/library_contract.dart';
 export 'core/multi_character.dart';
 export 'core/persona.dart';
+export 'core/regex.dart'
+    show CardRegexScript, RegexLayer, describeCardRegexScripts;
 export 'api/resource_lock.dart' show ResourceWriteLock, resourceWriteLockPath;
 export 'core/agent_binding.dart'
     show

@@ -64,6 +64,11 @@ Flutter UI（app/lib/ui/）
   - 角色注释（`extensions.depth_prompt`）按深度和身份插进聊天记录；
   - 后置指令放在聊天记录之后。
   - 卡片、世界书、作者注和玩家输入里的 `{{char}}`、`{{user}}` 等宏，按本轮发言角色和玩家设定展开（`core/macro.dart`）。
+- **正则脚本**（`core/regex.dart`，与酒馆一致）：卡里的脚本在 `extensions.regex_scripts`（平铺旧卡在顶层 `regex_scripts`），导入后默认生效，角色详情里可逐条关掉（改脚本自己的 `disabled`，存为新修订）。按开关分三层：
+  - 都不勾：改写保存的原文。玩家消息在 `handleUser` 保存前改，AI 回复在 `runCharacterTurn` 保存前改，开场在 `GreetingPreview` 里改；
+  - `promptOnly`：只改发给模型的历史，按离最新一条的距离过滤 `minDepth` / `maxDepth`；
+  - `markdownOnly`：只改显示，`ChatController.displayContent` 给聊天正文，`GreetingPreview.displayText` 给开场预览；复制和编辑仍用原文。
+  - 世界书只进提示词，改写层和提示词层的脚本都作用在它上面。
 - **角色卡导入**：只从角色库（`ui/roster/roster_import_page.dart`）进入。导入时按规则初筛多角色卡（标签、设定里的“扮演所有 NPC / 旁白”等说法、列出的多个角色名），不调用 AI；标记写进卡片 JSON 的 `extensions.muse`（`multi_character`、`seat`），随卡片修订和备份一起保存，不改 schema。拆分交给导演（阶段 6）。
 - **视觉规范**：不设视觉契约。[DESIGN.md](DESIGN.md)（V3.1）已废弃，仅作历史参考；UI 测试只断言行为，不锁定颜色、尺寸、字阶与动效。
 - **核心协议文档**：

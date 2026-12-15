@@ -8,6 +8,7 @@ import '../characters/character_editor_page.dart';
 import '../theme/muse_shell_tokens.dart';
 import 'card_portrait.dart';
 import 'multi_character_panel.dart';
+import 'regex_scripts_panel.dart';
 
 /// A library card: its art, the text that drives the character, and the
 /// multi-character mark. Editing the fields uses the existing editor.
@@ -82,6 +83,14 @@ class _RosterDetailPageState extends State<RosterDetailPage> {
   Future<void> _setMark(MultiCharacterMark mark) async {
     try {
       await _controller.setMultiCharacterMark(mark);
+    } catch (_) {
+      if (mounted) _say('没能保存，请重试。');
+    }
+  }
+
+  Future<void> _toggleRegex(CardRegexScript script, bool enabled) async {
+    try {
+      await _controller.setRegexScriptEnabled(script, enabled);
     } catch (_) {
       if (mounted) _say('没能保存，请重试。');
     }
@@ -297,6 +306,15 @@ class _RosterDetailPageState extends State<RosterDetailPage> {
                     value: mark,
                     onChanged: _controller.busy ? null : _setMark,
                   ),
+                  if (_controller.regexScripts.isNotEmpty) ...[
+                    const SizedBox(height: 24),
+                    RegexScriptsPanel(
+                      key: const Key('roster-detail-regex'),
+                      scripts: _controller.regexScripts,
+                      editable: true,
+                      onToggle: _controller.busy ? null : _toggleRegex,
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   Text('改动会存成新的修订；已经复制进副本或书的角色不受影响。',
                       style:

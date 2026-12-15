@@ -60,6 +60,8 @@ import '../turn_commit_buffer.dart';
 import '../turn_repository.dart';
 import '../turn_working_copy.dart';
 import '../prompt.dart';
+import '../persona.dart';
+import '../regex.dart';
 import '../services/persona_store.dart';
 
 export 'character_turn.dart'
@@ -191,6 +193,10 @@ Future<List<SpeakerResult>> handleUser(
         resolved[id] = await boundCard(db, sessionId, id);
       }
       cards = resolved;
+    }
+    // 改写层：玩家消息保存前按角色卡里的玩家输入脚本改原文。
+    if (!skipUserSave && !userAlreadySaved) {
+      content = rewriteUserInput(content, cards, await readPlayerPersona());
     }
     if (turnCoordinator == null) {
       return await _handleUserLegacy(
@@ -2320,4 +2326,24 @@ void _rememberTruncator(String sessionId, int contextWindow) {
     _truncators.remove(_truncators.keys.first);
   }
   _truncators[sessionId] = ContextTruncate(maxContextTokens: contextWindow);
+}
+
+/// 改写层的玩家输入脚本：按成员顺序运行每张卡的脚本，宏按脚本所在的卡展开；
+/// 几张卡带了同一条脚本时只运行一次。markdownOnly / promptOnly 的脚本不在这里。
+String rewriteUserInput(String content,
+    Map<String, Map<String, dynamic>> cards, PlayerPersona player) {
+  var out = content;
+  final seen = <String>{};
+  for (final card in cards.values) {
+    final scripts = [
+      for (final script in cardRegexScripts(card))
+        if (seen.add(jsonEncode(script))) script,
+    ];
+    if (scripts.isEmpty) continue;
+    out = applyRegexScripts(out, scripts,
+        placement: 'user_input',
+        layers: const {RegexLayer.saved},
+        macros: promptMacroContext(card, player));
+  }
+  return out;
 }

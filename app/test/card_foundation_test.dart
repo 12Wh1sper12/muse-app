@@ -171,8 +171,10 @@ void main() {
       expect(await api.listCards(), isEmpty);
       expect(await db.select(db.cardFileOperations).get(), isEmpty);
       expect(await temp.list().toList(), isEmpty);
+      // Post-history instructions go to the model since cards are sent the
+      // way SillyTavern sends them.
       expect(preview.compatibility['fields']['post_history_instructions'],
-          startsWith('needs_mapping'));
+          'effective_with_existing_prompt_rules');
       expect(preview.compatibility['fields']['creator_notes'], 'saved_only');
       final novel = privateImport
           ? await api.createNovel(name: 'Import destination', data: {})

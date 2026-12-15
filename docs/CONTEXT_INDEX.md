@@ -1,6 +1,6 @@
 # 仓库快照与模块索引
 
-动手改代码前按任务打开对应模块切片即可，跨模块或改动架构边界时同步阅读 [PROJECT_MAP.md](PROJECT_MAP.md)。产品用语（副本、书、故事线、对话）与代码名的对照见 [GLOSSARY.md](GLOSSARY.md)。[DESIGN.md](DESIGN.md) 已废弃，不再约束 UI。
+动手改代码前按任务打开对应模块切片即可，跨模块或改动架构边界时同步阅读 [PROJECT_MAP.md](PROJECT_MAP.md)。产品用语（副本、书、故事线、对话）与代码名的对照见 [GLOSSARY.md](GLOSSARY.md)。[DESIGN.md](DESIGN.md) 已废弃，不再约束 UI。改版的整体方案、已定的决定、下一步和已知的坑见 [HANDOFF.md](HANDOFF.md)。
 
 ## 当前技术快照
 

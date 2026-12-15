@@ -156,9 +156,9 @@ extension ApiBackup on ApiClient {
     ];
     return jsonEncode({
       'version': 1,
-      'formatVersion': 6,
-      'physicalSchemaVersion': 30,
-      'v30PhysicalContract': 1,
+      'formatVersion': 7,
+      'physicalSchemaVersion': 31,
+      'v31PhysicalContract': 1,
       'effectiveHistoryDigestVersion': effectiveHistoryDigestVersion,
       'effective_history_scopes': historyScopes,
       'cardFoundationVersion': 2,
@@ -465,6 +465,7 @@ extension ApiBackup on ApiClient {
                 'cover': r.cover,
                 'data': r.data,
                 'created_at': r.createdAt.toIso8601String(),
+                'kind': r.kind,
               })
           .toList(),
       'manuscript_chapters': chapters
@@ -590,7 +591,10 @@ extension ApiBackup on ApiClient {
             description: Value(m['description'] as String? ?? ''),
             cover: Value(m['cover'] as String?),
             data: Value(m['data'] as String? ?? '{}'),
-            createdAt: Value(parseBackupDate(m['created_at']))));
+            createdAt: Value(parseBackupDate(m['created_at'])),
+            // Validated by validatePhysicalBackupDeclaration; older backups
+            // predate kinds and restore as books.
+            kind: Value(m['kind'] as String? ?? 'book')));
       }
       for (final t in (data['actor_state_templates'] as List? ?? const [])) {
         final m = t as Map<String, dynamic>;
@@ -693,7 +697,7 @@ extension ApiBackup on ApiClient {
           throw const FormatException(
               'independent session is missing its fixed card bindings');
         }
-        final v30 = data['physicalSchemaVersion'] == 30;
+        final v30 = const {30, 31}.contains(data['physicalSchemaVersion']);
         final strict = v30 && m['isolation_mode'] == 'strict';
         final storyState = decodeStoryLineState(m['story_lines'] as String?);
         final id = m['id'] as String;
@@ -1014,7 +1018,7 @@ extension ApiBackup on ApiClient {
         await _backupMemories(sessions, histories);
         _validateImportedHistoryScopes(
             data['effective_history_scopes'] as List, histories);
-        if (const {29, 30}.contains(data['physicalSchemaVersion'])) {
+        if (const {29, 30, 31}.contains(data['physicalSchemaVersion'])) {
           await _validateQuarantineScopes(
               sessions,
               await _db.select(_db.messages).get(),

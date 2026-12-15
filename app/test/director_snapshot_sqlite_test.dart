@@ -183,7 +183,7 @@ void main() {
     final before = await row();
     final version = await db.customSelect('pragma user_version').getSingle();
     final backup = await api.exportAll();
-    expect(jsonDecode(backup)['formatVersion'], 6);
+    expect(jsonDecode(backup)['formatVersion'], 7);
     await api.importAll(backup);
     expect((await row()).storyLines, before.storyLines);
     expect((await row()).gameEngineConfig, before.gameEngineConfig);

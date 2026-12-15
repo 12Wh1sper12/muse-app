@@ -305,7 +305,7 @@ void main() {
 
     final backup = await api.exportAll();
     final backupJson = jsonDecode(backup) as Map<String, dynamic>;
-    expect(backupJson['formatVersion'], 6);
+    expect(backupJson['formatVersion'], 7);
     expect(backupJson['manifest'], isA<Map<String, dynamic>>());
     expect((backupJson['turn_runs'] as List), hasLength(2));
     expect((backupJson['turn_effects'] as List), hasLength(2));

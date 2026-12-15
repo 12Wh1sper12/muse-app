@@ -18,7 +18,7 @@ class _InterruptedMigration extends AppDatabase {
 
   @override
   Future<void> customStatement(String statement, [List<dynamic>? args]) async {
-    if (statement == 'PRAGMA user_version = 30') {
+    if (statement == 'PRAGMA user_version = 31') {
       final column = (await customSelect('PRAGMA table_xinfo(conversations)')
               .get())
           .singleWhere(
@@ -28,12 +28,16 @@ class _InterruptedMigration extends AppDatabase {
           (await customSelect('PRAGMA table_xinfo(messages)').get())
               .any((row) => row.read<String>('name') == 'quarantine_reason'),
           isTrue);
+      expect(
+          (await customSelect('PRAGMA table_xinfo(scenarios)').get())
+              .any((row) => row.read<String>('name') == 'kind'),
+          isTrue);
       if (publish) {
         await super.customStatement(statement, args);
         expect(
             (await customSelect('PRAGMA user_version').getSingle())
                 .read<int>('user_version'),
-            30);
+            31);
       }
       throw StateError('stop before migration commit');
     }
@@ -50,7 +54,9 @@ void main() {
     (28, false),
     (28, true),
     (29, false),
-    (29, true)
+    (29, true),
+    (30, false),
+    (30, true)
   ]) {
     test(
         'v$from upgrade rolls back and reopens after interrupted publication=$publish',
@@ -65,6 +71,7 @@ void main() {
             (await api.createCard({'name': 'Old owner'}))['id'] as String;
         final session =
             await api.createSession(mode: 'single', memberIds: [card]);
+        await api.createNovel(name: 'Old novel', data: {});
         await api.updateModelOverride(session.id, 'mock:old-director');
         final fixed = (await api.getSessionBindings(session.id))[card]!;
         await original.into(original.characterAgentBindings).insert(
@@ -103,7 +110,11 @@ void main() {
           fixture.execute(
               'ALTER TABLE conversations DROP COLUMN strict_model_overrides');
         }
-        for (final statement in (from == 29 ? removeV30IsolationSchema : removeV29MessageSchema)) {
+        for (final statement in (from == 30
+            ? removeV31NovelKindSchema
+            : from == 29
+                ? removeV30IsolationSchema
+                : removeV29MessageSchema)) {
           fixture.execute(statement);
         }
         fixture.userVersion = from;
@@ -135,6 +146,7 @@ void main() {
           }
           return [
             for (final sql in [
+              'SELECT id, name, data FROM scenarios',
               'SELECT model_override, member_revisions FROM conversations',
               'SELECT * FROM character_agent_bindings',
               'SELECT * FROM turn_events ORDER BY run_id, sequence',
@@ -176,15 +188,51 @@ void main() {
           expect(
               (message.visibility, message.quarantineReason), ('public', null));
           expect(await db.select(db.quarantineAudits).get(), isEmpty);
+          expect((await db.select(db.scenarios).getSingle()).kind, 'book');
           await _verifyVisibilityGuards(db);
+          await _verifyNovelKindGuards(db);
         } finally {
           await db.close();
         }
       }
-      expect(inspect(file, 30), before);
+      expect(inspect(file, 31), before);
       expect(inspect(protectionCopy, from), before);
     });
   }
+
+  test('fresh v31 enforces novel kinds and detects a dropped kind trigger',
+      () async {
+    final temp = await Directory.systemTemp.createTemp('muse-v31-physical-');
+    addTearDown(() => temp.delete(recursive: true));
+    final file = File.fromUri(temp.uri.resolve('fresh.db'));
+    final db = AppDatabase.forTesting(NativeDatabase(file));
+    try {
+      final api = ApiClient.forDatabase(db);
+      final novel = await api.createNovel(name: 'Fresh', data: {});
+      expect(
+          (await (db.select(db.scenarios)..where((t) => t.id.equals(novel)))
+                  .getSingle())
+              .kind,
+          'book');
+      await _verifyNovelKindGuards(db);
+      await db.customStatement('DROP TRIGGER scenarios_v31_validate_update');
+    } finally {
+      await db.close();
+    }
+    final raw = sqlite.sqlite3.open(file.path, mode: sqlite.OpenMode.readOnly);
+    try {
+      expect(raw.userVersion, 31);
+    } finally {
+      raw.dispose();
+    }
+    final reopened = AppDatabase.forTesting(NativeDatabase(file));
+    try {
+      await expectLater(
+          reopened.select(reopened.scenarios).get(), throwsStateError);
+    } finally {
+      await reopened.close();
+    }
+  });
 
   test(
       'fresh v29 enforces the same visibility checks and detects tampered objects',
@@ -252,5 +300,24 @@ Future<void> _verifyVisibilityGuards(AppDatabase db) async {
           throwsA(isA<sqlite.SqliteException>()));
     }
     await db.customStatement("DELETE FROM messages WHERE id = 'physical-test'");
+  });
+}
+
+Future<void> _verifyNovelKindGuards(AppDatabase db) async {
+  await db.transaction(() async {
+    for (final kind in ['', 'novel', 'Game']) {
+      await expectLater(
+          db.customStatement(
+              "INSERT INTO scenarios (id, name, kind) VALUES ('kind-test', 'x', ?)",
+              [kind]),
+          throwsA(isA<sqlite.SqliteException>()));
+    }
+    await db.customStatement(
+        "INSERT INTO scenarios (id, name, kind) VALUES ('kind-test', 'x', 'game')");
+    await expectLater(
+        db.customStatement(
+            "UPDATE scenarios SET kind = 'other' WHERE id = 'kind-test'"),
+        throwsA(isA<sqlite.SqliteException>()));
+    await db.customStatement("DELETE FROM scenarios WHERE id = 'kind-test'");
   });
 }

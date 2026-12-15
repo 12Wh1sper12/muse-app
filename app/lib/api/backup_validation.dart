@@ -15,7 +15,10 @@ final _historyDigestPattern = RegExp(r'^[0-9a-f]{64}$');
 const strictModelOverridesField = 'strict_model_overrides';
 
 bool hasScopedBackupContract(Map<String, dynamic> data) =>
-    const {27, 28, 29, 30}.contains(data['physicalSchemaVersion']);
+    const {27, 28, 29, 30, 31}.contains(data['physicalSchemaVersion']);
+
+/// Novel kinds stored in scenarios.kind since physical schema v31.
+const backupNovelKinds = {'game', 'book'};
 
 /// Checks the snapshot envelope before any database restore work.
 Map<String, dynamic> decodeBackupSnapshot(String jsonStr) {
@@ -24,7 +27,7 @@ Map<String, dynamic> decodeBackupSnapshot(String jsonStr) {
   if (data['version'] != 1) throw Exception('unsupported backup version');
   final formatVersion = data['formatVersion'];
   if (formatVersion != null &&
-      (formatVersion is! int || formatVersion < 1 || formatVersion > 6)) {
+      (formatVersion is! int || formatVersion < 1 || formatVersion > 7)) {
     throw Exception('unsupported backup format version');
   }
 
@@ -180,7 +183,7 @@ void validatePhysicalBackupDeclaration(Map<String, dynamic> data) {
   ];
   final physical = data['physicalSchemaVersion'];
   if (data.containsKey('physicalSchemaVersion') &&
-      (physical is! int || physical < 1 || physical > 30)) {
+      (physical is! int || physical < 1 || physical > 31)) {
     throw const FormatException('unsupported physical schema version');
   }
   if (physical == 26) {
@@ -189,10 +192,11 @@ void validatePhysicalBackupDeclaration(Map<String, dynamic> data) {
       throw const FormatException('incomplete v26 backup declaration');
     }
     throw const FormatException(
-        'unsupported v26 backup contract; expected v27–v30 or compatible pre-v26 backup');
+        'unsupported v26 backup contract; expected v27–v31 or compatible pre-v26 backup');
   }
   final current = hasScopedBackupContract(data);
-  final v30 = physical == 30;
+  final v31 = physical == 31;
+  final v30 = physical == 30 || v31;
   final v29 = physical == 29 || v30;
   final overrides = physical == 28 || v29;
   final contract = 'v${physical}PhysicalContract';
@@ -212,7 +216,7 @@ void validatePhysicalBackupDeclaration(Map<String, dynamic> data) {
           'expected $effectiveHistoryDigestVersion, actual $digestVersion');
     }
     if (!(v29
-            ? data['formatVersion'] == (v30 ? 6 : 5)
+            ? data['formatVersion'] == (v31 ? 7 : v30 ? 6 : 5)
             : overrides
                 ? data['formatVersion'] == 4
                 : const {3, 4}.contains(data['formatVersion'])) ||
@@ -228,20 +232,21 @@ void validatePhysicalBackupDeclaration(Map<String, dynamic> data) {
     }
     if (data[contract] is! int ||
         data[contract] != 1 ||
-        const [26, 27, 28, 29, 30].any((version) =>
+        const [26, 27, 28, 29, 30, 31].any((version) =>
             version != physical &&
             data.containsKey('v${version}PhysicalContract'))) {
       throw FormatException(
           'unsupported v$physical physical backup contract version');
     }
     validateScopedProjectionFields(data);
-  } else if (const {3, 4, 5, 6}.contains(data['formatVersion']) ||
+  } else if (const {3, 4, 5, 6, 7}.contains(data['formatVersion']) ||
       [
         'v26PhysicalContract',
         'v27PhysicalContract',
         'v28PhysicalContract',
         'v29PhysicalContract',
         'v30PhysicalContract',
+        'v31PhysicalContract',
         'effectiveHistoryDigestVersion',
         'effective_history_scopes',
         ...objects
@@ -263,6 +268,13 @@ void validatePhysicalBackupDeclaration(Map<String, dynamic> data) {
     }
     if (value is String) decodeSessionModelOverrides(value);
     validateBackupIsolation(row, v30: v30);
+  }
+  for (final row in data['scenarios'] as List? ?? const []) {
+    if (row is! Map ||
+        row.containsKey('kind') != v31 ||
+        (v31 && !backupNovelKinds.contains(row['kind']))) {
+      throw const FormatException('invalid v31 novel kind declaration');
+    }
   }
   for (final row in data['memories'] as List? ?? const []) {
     if (row is! Map ||
@@ -580,7 +592,7 @@ int projectionRevision(Map<String, dynamic> row, String key) {
 DecodedTurnJournal decodeTurnJournal(Map<String, dynamic> data) {
   final events = journalRows(data, 'turn_events');
   final supportsOverrides =
-      const {28, 29, 30}.contains(data['physicalSchemaVersion']);
+      const {28, 29, 30, 31}.contains(data['physicalSchemaVersion']);
   if (!supportsOverrides &&
       hasTurnModelEvents(events) != (data['formatVersion'] == 4)) {
     throw const FormatException('model journal format declaration mismatch');

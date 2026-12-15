@@ -53,7 +53,7 @@ void main() {
     expect(
         (await db.customSelect('PRAGMA user_version').getSingle())
             .read<int>('user_version'),
-        30);
+        31);
   });
 
   test(
@@ -107,6 +107,6 @@ void main() {
     expect(
         (await db.customSelect('PRAGMA user_version').getSingle())
             .read<int>('user_version'),
-        30);
+        31);
   });
 }

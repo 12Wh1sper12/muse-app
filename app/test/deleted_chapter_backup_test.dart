@@ -563,7 +563,7 @@ void main() {
       expect(
           (await physical.customSelect('PRAGMA user_version').getSingle())
               .read<int>('user_version'),
-          30);
+          31);
       expect(
           await physical.select(physical.deletedChapterSources).get(), isEmpty);
       expect(

@@ -17,7 +17,7 @@ Flutter UI（app/lib/ui/）
           │
           ▼
 纯 Dart 核心引擎（app/lib/core/）
-  Drift SQLite（v30）、LLM SSE/协议、导演与状态、世界书、记忆与摘要、
+  Drift SQLite（v31）、LLM SSE/协议、导演与状态、世界书、记忆与摘要、
   Strict 隔离闸门、Turn Coordinator、Agent 投影与工具网关、KeyStore 抽象
           │
           ▼
@@ -44,7 +44,8 @@ Flutter UI（app/lib/ui/）
 
 ## 数据与协议不变量
 
-- **持久化版本**：SQLite physical schema **v30**、JSON 快照格式 **6**、便携资源封装 **1**。
+- **持久化版本**：SQLite physical schema **v31**、JSON 快照格式 **7**、便携资源封装 **1**。
+- **作品类型**：`scenarios.kind` 为 `game`（副本）或 `book`（书），由触发器拒绝其他值；接口不提供改类型；术语对照见 [GLOSSARY.md](GLOSSARY.md)。
 - **生成代码**：`app/lib/core/db/app_database.g.dart` 由 `build_runner` 生成，禁止手改；任何 schema 改动须同步维护迁移链、备份往返与迁移测试。
 - **启动链路**：`main.dart` → `initializeBusinessRuntime()`（`application/bootstrap.dart`）→ `MuseStartup` / `MuseApp`（`ui/muse_app.dart`），负责数据库初始化、偏好迁移、资源恢复与错误重试界面。
 - **视觉规范**：不设视觉契约。[DESIGN.md](DESIGN.md)（V3.1）已废弃，仅作历史参考；UI 测试只断言行为，不锁定颜色、尺寸、字阶与动效。

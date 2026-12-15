@@ -445,6 +445,10 @@ class Scenarios extends Table {
   TextColumn get cover => text().nullable()(); // 封面图路径
   TextColumn get data => text().withDefault(const Constant('{}'))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  // ── 作品类型（schema v31）：'game' = 副本（角色扮演），'book' = 书（写作）。
+  // 两类共用同一套结构（私有卡/世界书/对话），只决定外壳与可用功能；
+  // 由 v31 触发器约束取值，迁移前的行默认归为 'book'。
+  TextColumn get kind => text().withDefault(const Constant('book'))();
 
   @override
   Set<Column> get primaryKey => {id};

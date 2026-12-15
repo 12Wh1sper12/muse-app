@@ -505,7 +505,7 @@ void main() {
           : await source.exportAll();
       final raw = jsonDecode(encoded) as Map;
       expect(package ? raw['packageVersion'] : raw['formatVersion'],
-          package ? 1 : 6);
+          package ? 1 : 7);
       final file = File('${directory.path}/target.sqlite');
       var target = AppDatabase.forTesting(NativeDatabase(file));
       settings.clear();
@@ -612,7 +612,7 @@ void main() {
         expect(
             (await current.customSelect('PRAGMA user_version').getSingle())
                 .read<int>('user_version'),
-            30);
+            31);
         final session = await current.select(current.conversations).getSingle();
         expect((
           session.isolationMode,

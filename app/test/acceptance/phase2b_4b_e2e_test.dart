@@ -632,7 +632,7 @@ void main() {
     final json = await reopenedApi.exportAll();
     final snapshot = jsonDecode(json) as _Request;
     expect((snapshot['formatVersion'], snapshot['physicalSchemaVersion']),
-        (6, 30));
+        (7, 31));
     final package = await BackupTransfer(reopenedApi).exportPackage();
     final terminalJournal = await _rows(db, 'turn_events');
     for (final (label, backup) in [('json', json), ('portable', package)]) {
@@ -643,7 +643,7 @@ void main() {
             cardArtStore: CardArtStore('${temp.path}/$label-art'));
         if (label == 'portable') {
           final preview = await BackupTransfer(targetApi).preview(backup);
-          expect((preview.formatVersion, preview.packageVersion), (6, 1));
+          expect((preview.formatVersion, preview.packageVersion), (7, 1));
           expect(preview.includesTurnJournal, isTrue);
           expect(preview.targetLibraryNonEmpty, isFalse);
         }

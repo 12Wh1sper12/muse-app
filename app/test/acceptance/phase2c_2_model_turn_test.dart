@@ -477,10 +477,10 @@ void main() {
     expect((
       raw['formatVersion'],
       raw['physicalSchemaVersion'],
-      raw['v30PhysicalContract']
+      raw['v31PhysicalContract']
     ), (
-      6,
-      30,
+      7,
+      31,
       1
     ));
     expect(jsonDecode(package)['packageVersion'], 1);
@@ -952,8 +952,8 @@ void main() {
 
       final json = await f.api.exportAll();
       final portable = await f.api.exportPortableBackup();
-      expect(jsonDecode(json)['formatVersion'], 6);
-      expect(jsonDecode(json)['physicalSchemaVersion'], 30);
+      expect(jsonDecode(json)['formatVersion'], 7);
+      expect(jsonDecode(json)['physicalSchemaVersion'], 31);
       expect(jsonDecode(portable)['packageVersion'], 1);
       await f.db.close();
       f.open(file: database, artStore: art);

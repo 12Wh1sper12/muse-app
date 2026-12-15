@@ -73,7 +73,7 @@ class AppDatabase extends _$AppDatabase {
         super(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 30;
+  int get schemaVersion => 31;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -85,6 +85,7 @@ class AppDatabase extends _$AppDatabase {
             await _createV27Objects(this);
             await _createV29Objects(this, m, upgrading: false);
             await _publishV30(this, m, upgrading: false);
+            await _publishV31(this, m, upgrading: false);
           });
         },
         onUpgrade: (m, from, to) async {
@@ -92,6 +93,18 @@ class AppDatabase extends _$AppDatabase {
             throw StateError(
                 'database schema version $from is newer than app $to; downgrade blocked');
           }
+          if (from == 30) {
+            await _validateV30PhysicalSchema(this);
+            await _validateV31Absent(this);
+            await _createPreMigrationCopy(this, from, hasV26: true);
+            await transaction(() async {
+              await _validateV30PhysicalSchema(this);
+              await _validateV31Absent(this);
+              await _publishV31(this, m);
+            });
+            return;
+          }
+          await _validateV31Absent(this);
           await _validateV30Columns(this, expected: false);
           if (from == 29) {
             await _validateV29PhysicalSchema(this);
@@ -99,6 +112,7 @@ class AppDatabase extends _$AppDatabase {
             await transaction(() async {
               await _validateV29PhysicalSchema(this);
               await _publishV30(this, m);
+              await _publishV31(this, m);
             });
             return;
           }
@@ -111,6 +125,7 @@ class AppDatabase extends _$AppDatabase {
               await _validateV29Absent(this);
               await _createV29Objects(this, m);
               await _publishV30(this, m);
+              await _publishV31(this, m);
             });
             return;
           }
@@ -125,6 +140,7 @@ class AppDatabase extends _$AppDatabase {
                   conversations, conversations.strictModelOverrides);
               await _createV29Objects(this, m);
               await _publishV30(this, m);
+              await _publishV31(this, m);
             });
             return;
           }
@@ -144,6 +160,7 @@ class AppDatabase extends _$AppDatabase {
                   conversations, conversations.strictModelOverrides);
               await _createV29Objects(this, m);
               await _finishV30Migration(this, m, fromV26: true);
+              await _publishV31(this, m);
             });
             return;
           }
@@ -425,11 +442,12 @@ class AppDatabase extends _$AppDatabase {
             await _createTurnRunTables(this);
             await _createV29Objects(this, m);
             await _finishV30Migration(this, m);
+            await _publishV31(this, m);
           });
         },
         beforeOpen: (details) async {
           if (!details.wasCreated && !details.hadUpgrade) {
-            await _validateV30PhysicalSchema(this);
+            await _validateV31PhysicalSchema(this);
           }
           // WAL 模式：读写分离，避免长对话大量写入时 UI 卡顿
           await customStatement('PRAGMA journal_mode=WAL');
@@ -581,6 +599,66 @@ Future<void> _addV30Columns(AppDatabase db, Migrator m) async {
       .where((column) => _v30Columns.containsKey(column.name))) {
     await m.addColumn(db.conversations, column);
   }
+}
+
+const _v31InvalidNovel = "NEW.kind IS NULL OR NEW.kind NOT IN ('game', 'book')";
+
+const _v31Statements = {
+  'scenarios_v31_validate_insert': 'CREATE TRIGGER scenarios_v31_validate_insert '
+      'BEFORE INSERT ON scenarios WHEN $_v31InvalidNovel '
+      "BEGIN SELECT RAISE(ABORT, 'invalid novel kind'); END",
+  'scenarios_v31_validate_update': 'CREATE TRIGGER scenarios_v31_validate_update '
+      'BEFORE UPDATE OF kind ON scenarios WHEN $_v31InvalidNovel '
+      "BEGIN SELECT RAISE(ABORT, 'invalid novel kind'); END",
+};
+
+Future<void> _validateV31Absent(AppDatabase db) async {
+  final columns = await db.customSelect('PRAGMA table_xinfo(scenarios)').get();
+  final objects = await _schemaObjects(db);
+  if (columns.any((row) => row.read<String>('name') == 'kind') ||
+      _v31Statements.keys.any(objects.containsKey)) {
+    throw StateError('unexpected v31 physical objects before migration');
+  }
+}
+
+Future<void> _validateV31PhysicalSchema(AppDatabase db) async {
+  await _validateV30PhysicalSchema(db);
+  final column = [
+    for (final row
+        in await db.customSelect('PRAGMA table_xinfo(scenarios)').get())
+      if (row.read<String>('name') == 'kind') row.data,
+  ].firstOrNull;
+  if (column == null ||
+      column['type'] != 'TEXT' ||
+      column['notnull'] != 1 ||
+      column['pk'] != 0 ||
+      column['hidden'] != 0 ||
+      column['dflt_value'] != "'book'") {
+    throw StateError('v31 schema definition mismatch: scenarios.kind');
+  }
+  await _validateDefinitions(db, 31, _v31Statements);
+}
+
+/// v31 adds the novel kind (game = 副本, book = 书). Rows that predate it are
+/// books; the triggers keep the stored value inside the two known kinds.
+Future<void> _publishV31(AppDatabase db, Migrator m,
+    {bool upgrading = true}) async {
+  if (upgrading) {
+    final columns =
+        await db.customSelect('PRAGMA table_xinfo(scenarios)').get();
+    // A chain that created scenarios in this migration already has the column.
+    if (columns.isEmpty) {
+      await m.createTable(db.scenarios);
+    } else if (!columns.any((row) => row.read<String>('name') == 'kind')) {
+      await m.addColumn(db.scenarios, db.scenarios.kind);
+    }
+  }
+  for (final statement in _v31Statements.values) {
+    await db.customStatement(statement);
+  }
+  if (upgrading || !db._isWorkingCopy) await _validateV31PhysicalSchema(db);
+  // Publish the schema and its version in the same SQLite commit.
+  await db.customStatement('PRAGMA user_version = 31');
 }
 
 const _v29InvalidMessage = '''

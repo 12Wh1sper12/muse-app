@@ -58,7 +58,7 @@ void main() {
 
       final api = ApiClient.forDatabase(db);
       final snapshot = await api.exportAll();
-      expect(jsonDecode(snapshot)['formatVersion'], 6);
+      expect(jsonDecode(snapshot)['formatVersion'], 7);
       final restored = AppDatabase.forValidation();
       addTearDown(restored.close);
       await ApiClient.forDatabase(restored).importAll(snapshot);

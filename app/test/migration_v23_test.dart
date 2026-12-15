@@ -231,7 +231,7 @@ CREATE TABLE turn_runs (
     } finally {
       await db.close();
     }
-    expect(userVersion(dbPath), 30);
+    expect(userVersion(dbPath), 31);
     // W2-1b-R1：v22→v23 迁移库带用户锚普通索引。
     expectSessionAnchorIndex(dbPath);
   });
@@ -240,7 +240,7 @@ CREATE TABLE turn_runs (
     final db = AppDatabase.forTesting(NativeDatabase(File(dbPath)));
     await db.customSelect('SELECT 1').get();
     await db.close();
-    expect(userVersion(dbPath), 30);
+    expect(userVersion(dbPath), 31);
     expect(columnNames(dbPath, 'generation_worldbook_snapshots'), isNotEmpty);
     final raw = sqlite3.sqlite3.open(dbPath);
     try {

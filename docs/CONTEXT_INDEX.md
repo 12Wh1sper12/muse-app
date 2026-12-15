@@ -1,13 +1,13 @@
 # 仓库快照与模块索引
 
-动手改代码前按任务打开对应模块切片即可，跨模块或改动架构边界时同步阅读 [PROJECT_MAP.md](PROJECT_MAP.md)。[DESIGN.md](DESIGN.md) 已废弃，不再约束 UI。
+动手改代码前按任务打开对应模块切片即可，跨模块或改动架构边界时同步阅读 [PROJECT_MAP.md](PROJECT_MAP.md)。产品用语（副本、书、故事线、对话）与代码名的对照见 [GLOSSARY.md](GLOSSARY.md)。[DESIGN.md](DESIGN.md) 已废弃，不再约束 UI。
 
 ## 当前技术快照
 
 | 项目 | 当前状态 |
 | --- | --- |
 | 应用版本 | `0.1.0+1`（`app/pubspec.yaml`、`app/lib/ui/settings/app_version.dart`） |
-| 持久化契约 | SQLite schema **v30** · JSON 备份格式 **6** · 便携资源封装 **1** · 有效历史 digest **v2** |
+| 持久化契约 | SQLite schema **v31** · JSON 备份格式 **7** · 便携资源封装 **1** · 有效历史 digest **v2** |
 | UI 视觉基线 | 不设视觉契约；现有 `ui/` 实现为 V3.1 深浅双主题（`DESIGN.md` 已废弃，仅作参考），UI 测试只断言行为 |
 | 生产入口 | `app/lib/main.dart` → `initializeBusinessRuntime()` → `MuseStartup` / `MuseApp`；`lib/` 只放这一个入口，测试夹具在 `app/test/support/`，性能探针在 `app/benchmark/` |
 | 核心防护 | 纯 Dart `core/` 门禁、纯展示 `ui/theme/` + `ui/components/` 门禁、POSIX `EINTR` SQLite 并发写重试 |
@@ -21,7 +21,7 @@
 | --- | --- | --- |
 | 主题与纯展示组件 | `ui/theme/muse_tokens.dart`、`ui/muse_theme.dart`、`ui/components/` | `muse_components_test.dart` |
 | 启动、根壳与冷启动引导 | `main.dart`、`application/bootstrap.dart`、`application/workspace_queries.dart`、`application/cold_start_checklist.dart`、`ui/muse_app.dart`、`ui/library/workspace_tabs.dart`、`ui/library/cold_start_checklist_card.dart` | `workspace_queries_test.dart`、`cold_start_onboarding_f1_test.dart`、`v21_workspace_widget_test.dart` |
-| 书架与作品详情 | `api/novels.dart`、`api/library_contract.dart`、`application/novel_workspace.dart`、`ui/library/bookshelf_candidate_page.dart`、`ui/library/novel_detail_page.dart`、`ui/library/new_novel_page.dart` | `library_media_flow_test.dart`、`library_character_phase2_test.dart`、`library_frontend_test.dart`、`bookshelf_candidate_test.dart` |
+| 作品（副本 / 书）、书架与作品详情 | `api/novels.dart`、`api/library_contract.dart`、`application/novel_workspace.dart`、`ui/library/bookshelf_candidate_page.dart`、`ui/library/novel_detail_page.dart`、`ui/library/new_novel_page.dart` | `novel_kind_test.dart`、`library_media_flow_test.dart`、`library_character_phase2_test.dart`、`library_frontend_test.dart`、`bookshelf_candidate_test.dart` |
 | 角色卡与导入 | `core/cards.dart`、`core/card_art.dart`、`api/cards.dart`、`application/character_detail.dart`、`application/novel_characters.dart`、`ui/characters/` | `card_foundation_test.dart`、`characters_frontend_test.dart`、`worldbooks_characters_widget_test.dart` |
 | 世界书与条目编辑/生成 | `core/worldbook.dart`、`core/worldbook_generation_protocol.dart`、`api/worldbooks.dart`、`api/worldbook_management.dart`、`api/worldbook_entry_editing.dart`、`application/worldbook_*.dart`、`ui/worldbooks/` | `worldbook_library_test.dart`、`worldbook_entry_editing_test.dart`、`worldbook_management_widget_test.dart`、`worldbooks_characters_widget_test.dart` |
 | 聊天主链、排印与微交互 | `core/chat/narrative_parser.dart`、`application/chat_workspace.dart`、`application/chat_session.dart`、`ui/narrative/`、`ui/chat/{chat_page,chat_header,chat_reading_view,chat_composer,chat_message_actions,chat_story_lines_sheet,chat_tools_sheets}.dart` | `chat_page_flow_test.dart`、`chat_perf_structure_a2_b1_test.dart`、`chat_page_m1_test.dart`、`chat_workspace_test.dart` |

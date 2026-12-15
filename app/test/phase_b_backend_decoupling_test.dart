@@ -424,7 +424,7 @@ void main() {
     test('accepts the legacy envelope and preserves version diagnostics', () {
       expect(decodeBackupSnapshot('{"version":1}'), {'version': 1});
       expect(
-        () => decodeBackupSnapshot('{"version":1,"formatVersion":7}'),
+        () => decodeBackupSnapshot('{"version":1,"formatVersion":8}'),
         throwsA(predicate<Object>((error) =>
             error is Exception &&
             error is! FormatException &&

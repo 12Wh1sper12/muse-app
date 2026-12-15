@@ -368,7 +368,7 @@ void main() {
               .customSelect('PRAGMA user_version')
               .getSingle()
               .then((row) => row.read<int>('user_version')),
-          30);
+          31);
       expect((await f.api.inspectAgentBinding(f.scope(f.a))).binding,
           first.binding);
       expect(
@@ -627,8 +627,8 @@ void main() {
           authorizePrivateContext: true);
       final json = await f.api.exportAll();
       final portable = await f.api.exportPortableBackup();
-      expect(jsonDecode(json)['formatVersion'], 6);
-      expect(jsonDecode(json)['physicalSchemaVersion'], 30);
+      expect(jsonDecode(json)['formatVersion'], 7);
+      expect(jsonDecode(json)['physicalSchemaVersion'], 31);
       expect(jsonDecode(portable)['packageVersion'], 1);
       for (final file in ['json', 'portable']) {
         final target = f.open('$file.db');

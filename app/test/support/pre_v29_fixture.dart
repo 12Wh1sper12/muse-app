@@ -31,7 +31,15 @@ const removeV29MessageSchema = [
   'DROP TABLE seed_messages',
 ];
 
+/// Downgrade a current database to the v30 physical shape.
+const removeV31NovelKindSchema = [
+  'DROP TRIGGER scenarios_v31_validate_insert',
+  'DROP TRIGGER scenarios_v31_validate_update',
+  'ALTER TABLE scenarios DROP COLUMN kind',
+];
+
 const removeV30IsolationSchema = [
+  ...removeV31NovelKindSchema,
   'DROP TRIGGER conversations_v30_validate_insert',
   'DROP TRIGGER conversations_v30_validate_update',
   'ALTER TABLE conversations DROP COLUMN isolation_mode',
@@ -44,7 +52,16 @@ const removeV30IsolationSchema = [
   'ALTER TABLE conversations DROP COLUMN isolation_recovery_bindings',
 ];
 
+/// Downgrade a current snapshot to the v30 backup shape.
+void removeV31SnapshotFields(Map<String, dynamic> snapshot) {
+  snapshot.remove('v31PhysicalContract');
+  for (final row in (snapshot['scenarios'] as List? ?? const []).cast<Map>()) {
+    row.remove('kind');
+  }
+}
+
 void removeV30SnapshotFields(Map<String, dynamic> snapshot) {
+  removeV31SnapshotFields(snapshot);
   snapshot.remove('v30PhysicalContract');
   for (final row in (snapshot['conversations'] as List).cast<Map>()) {
     for (final field in [

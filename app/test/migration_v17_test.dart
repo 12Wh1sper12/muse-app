@@ -106,7 +106,7 @@ CREATE TABLE conversations (
     await db.close();
 
     // 迁移链落到当前 schema 版本（v23 起新增 generation_worldbook_snapshots）。
-    expect(userVersion(dbPath), 30);
+    expect(userVersion(dbPath), 31);
     final migratedCols = columnNames(dbPath, 'conversations');
     expect(migratedCols, contains('creation_record'));
 

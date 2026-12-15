@@ -373,7 +373,7 @@ void main() {
       expect(
           (await local.customSelect('PRAGMA user_version').getSingle())
               .read<int>('user_version'),
-          30);
+          31);
     } finally {
       await local.close();
       await dir.delete(recursive: true);

@@ -215,7 +215,11 @@ void main() {
           const [],
           history,
           player: const PlayerPersona(name: '阿澄'));
-      expect(out.last, {'role': 'system', 'content': '每次回复后写状态栏，称呼阿澄为同伴'});
+      expect(out.last, {
+        'role': 'system',
+        'content': '每次回复后写状态栏，称呼阿澄为同伴',
+        chatAnchoredKey: true,
+      });
       expect(out[out.length - 2], {'role': 'user', 'content': '这里是哪'});
     });
 
@@ -235,6 +239,34 @@ void main() {
       // depth 1: just before the last message.
       expect(chat[chat.length - 2], {'role': 'user', 'content': 'Aria在隐瞒什么'});
       expect(chat.last, {'role': 'user', 'content': '这里是哪'});
+    });
+
+    test('notes that stay next to the latest turns are marked', () {
+      final out = buildMessages(
+          card(depthPrompt: {'prompt': '角色注释', 'depth': 1}),
+          const [
+            {'content': '世界书深度条目', 'position': 'in_chat', 'depth': 0},
+          ],
+          history,
+          authorsNote: const AuthorsNote(content: '作者注', interval: 1));
+      Map<String, dynamic> find(String text) =>
+          out.singleWhere((m) => m['content'] == text);
+      expect(find('角色注释')[chatAnchoredKey], isTrue);
+      expect(find('作者注')[chatAnchoredKey], isTrue);
+      // Only the three kinds asked for; the leading system prompt and other
+      // in-chat entries keep their plain shape.
+      expect(find('世界书深度条目').containsKey(chatAnchoredKey), isFalse);
+      expect(out.first.containsKey(chatAnchoredKey), isFalse);
+      // A note that already speaks as user or assistant needs no marker.
+      final asUser = buildMessages(
+          card(depthPrompt: {'prompt': '用户注释', 'depth': 1, 'role': 'user'}),
+          const [],
+          history);
+      expect(
+          asUser
+              .singleWhere((m) => m['content'] == '用户注释')
+              .containsKey(chatAnchoredKey),
+          isFalse);
     });
 
     test(
@@ -439,7 +471,8 @@ void main() {
       expect(text, contains('Aria的家乡在下雨'));
       expect(text, contains('我是阿澄，你是Aria吗'));
       expect(text, contains('Aria在隐瞒什么'));
-      expect(sent.last, {'role': 'system', 'content': '称呼阿澄为同伴'});
+      expect(sent.last,
+          {'role': 'system', 'content': '称呼阿澄为同伴', chatAnchoredKey: true});
     });
   });
 

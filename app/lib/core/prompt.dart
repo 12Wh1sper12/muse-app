@@ -8,6 +8,7 @@
 // - Author's Note：每 N 条用户消息注入，可配深度/角色
 library;
 
+import 'llm/llm.dart' show chatAnchoredKey;
 import 'tokens.dart';
 import 'chat/context_truncate.dart';
 import 'macro.dart';
@@ -312,6 +313,9 @@ PromptSegment? characterNoteSegment(Map<String, dynamic> card) {
   );
 }
 
+bool _anchoredSegment(String identifier) =>
+    identifier == 'character_note' || identifier.startsWith('authors_note_');
+
 // ─── Author's Note ────────────────────────────────────────────────────────────
 
 class AuthorsNote {
@@ -512,14 +516,22 @@ List<Map<String, dynamic>> buildMessages(
     final insertPos = chatMessages.length - seg.depth < 0
         ? 0
         : chatMessages.length - seg.depth;
-    chatMessages.insert(insertPos, {'role': seg.role, 'content': seg.content});
+    chatMessages.insert(insertPos, {
+      'role': seg.role,
+      'content': seg.content,
+      // 作者注和角色注释要贴着最近的对话；只有一个 system 字段的服务商
+      // （Anthropic）按用户身份就地发送。
+      if (seg.role == 'system' && _anchoredSegment(seg.identifier))
+        chatAnchoredKey: true,
+    });
   }
 
   // 6) 后置指令（post_history_instructions）：放在聊天记录之后，离回复最近
   final postHistory =
       expand(card['post_history_instructions']?.toString() ?? '').trim();
   if (postHistory.isNotEmpty) {
-    chatMessages.add({'role': 'system', 'content': postHistory});
+    chatMessages.add(
+        {'role': 'system', 'content': postHistory, chatAnchoredKey: true});
   }
 
   return [...systemMessages, ...chatMessages];

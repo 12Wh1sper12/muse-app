@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:muse_app/core/llm/llm.dart';
 import 'package:muse_app/core/prompt.dart';
 
 Map<String, dynamic> _load() =>
@@ -125,7 +126,13 @@ void main() {
       const an2 = AuthorsNote(content: '导演note', interval: 2, depth: 2);
       final r = buildMessages({'name': '卡'}, [], hist4,
           registry: reg, authorsNote: an, authorsNotes: [an2]);
-      expect(r, baseline['inchat_notes']);
+      // Author's Notes carry the provider marker; the Python baseline has none.
+      expect(
+          r
+              .where((m) => m[chatAnchoredKey] == true)
+              .map((m) => m['content']),
+          ['导演note', '角色note']);
+      expect(r.map(withoutChatAnchor).toList(), baseline['inchat_notes']);
     });
   });
 

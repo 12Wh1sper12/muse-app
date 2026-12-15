@@ -1,6 +1,6 @@
 # 改版交接说明
 
-给接手前端改版的新会话看的。写于阶段 4 完成、CI 修好之后。当前分支是
+给接手前端改版的新会话看的。写于阶段 4 完成、CI 修好之后；第 3 节的两项随后补上。当前分支是
 `claude/pensive-rubin-hfrwsl`，对应 PR #1（基于 `main` 的 259d5c5）。代码和测试是
 事实来源；这里记录代码里看不出来的东西：整体方案、用户已经定下的决定、还没做的
 事和踩过的坑。
@@ -90,17 +90,21 @@
   - 网页触发生成要限速；
   - 只让最新一两层的网页真正运行。
 
-## 3. 还没做的两项（阶段 4 里标"可能"的）
+## 3. 阶段 4 里标"可能"的两项（已补）
 
-用户还没决定这两项是先补，还是放到阶段 5 之后。动手前先问用户。
-
-1. **继续写。** 现在的"继续"（`ChatController.continueConversation`，
-   `application/chat_session.dart`）是让 AI 另说一条新消息，不是接着上一条没写完的
-   往下写。写作和游戏都用得上。
-2. **用 Claude 模型时，后置指令、作者注和角色注释改成用户身份发送。**
-   - 现在 Anthropic 适配（`core/llm/providers.dart`，约 434 行）会把所有 system
-     消息合并成最前面的 system 字段，这三样就失去了"贴着最后一条"的效果。
-   - 其他服务商不受影响。
+1. **继续写。** 最后一条 AI 消息下面有"继续写"按钮（截断的消息仍是"续写"）。
+   `ChatController.continueMessage` 发 `ChatTurnRequest.extendMessage`，同一个角色
+   接着原文往下写，结果存成这条消息的新版本（原文 + 续写），可以滑回原版。
+   - 严格和旧模式会话都能用；严格模式下沿用当前绑定的模型，不要求原消息是截断的
+     （截断续写 `resumePartial` 要核实原来那次生成，两者分开）。
+   - 只能接最后一条 AI 消息，否则回合拒绝（`TurnRepositoryScopeException`）。
+   - 输入栏空着时的"继续"（`continueConversation`）不变，仍是让 AI 另说一条。
+2. **用 Claude 模型时，后置指令、作者注和角色注释按用户身份就地发送。**
+   - `buildMessages` 给这三样（只限 system 身份的）打 `chatAnchoredKey` 标记；
+     Anthropic 适配把带标记的消息改成 user 留在原位，其余 system 仍合并进 system 字段。
+   - OpenAI 兼容端只去掉标记，身份和位置不变。
+   - 世界书"按深度插入"的条目和提示词注册表的 in_chat 片段没打标记，在 Claude 上仍
+     合并进 system；要不要一起改，等用户决定。
 
 ## 4. 阶段 5（游戏模式）的范围
 
@@ -151,7 +155,7 @@
 
 ```bash
 flutter test --no-pub test/<focused_file>.dart          # 迭代时
-flutter test --no-pub --concurrency=4 --enable-vmservice --no-dds   # 全量，约 7 分钟，3881 个
+flutter test --no-pub --concurrency=4 --enable-vmservice --no-dds   # 全量，约 7 分钟，3887 个
 flutter analyze --no-pub --no-fatal-infos               # 允许 info，不能有 warning 和 error
 ```
 

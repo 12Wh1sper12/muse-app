@@ -17,6 +17,9 @@ import 'package:muse_app/core/llm/providers.dart';
 import 'package:muse_app/core/llm/resolve.dart';
 import 'package:muse_app/core/llm/sse.dart';
 
+List<Map<String, dynamic>> wireInput(List<Map<String, Object>> messages) =>
+    [for (final m in messages) Map<String, dynamic>.of(m)];
+
 void main() {
   const msgs = [
     {'role': 'system', 'content': 'sys'},
@@ -125,6 +128,53 @@ void main() {
         p.streamWithResult(msgs),
         throwsA(isA<LLMHttpException>()),
       );
+    });
+  });
+
+  group('贴着最近对话的 system 消息（后置指令、作者注、角色注释）', () {
+    const anchored = [
+      {'role': 'system', 'content': 'sys'},
+      {'role': 'user', 'content': 'u1'},
+      {'role': 'system', 'content': '作者注', chatAnchoredKey: true},
+      {'role': 'assistant', 'content': 'a1'},
+      {'role': 'system', 'content': '世界书深度条目'},
+      {'role': 'user', 'content': 'u2'},
+      {'role': 'system', 'content': '后置指令', chatAnchoredKey: true},
+    ];
+
+    test('Anthropic 就地按用户身份发送，其余 system 仍合并进 system 字段', () async {
+      Map<String, dynamic>? captured;
+      final client = MockClient((req) async {
+        captured = jsonDecode(req.body) as Map<String, dynamic>;
+        return http.Response('data: {"type":"message_start"}\n\n', 200);
+      });
+      final p =
+          AnthropicProvider(id: 'a', label: 'A', model: 'c', httpClient: client);
+      await p.streamWithResult(wireInput(anchored));
+      expect(captured!['system'], 'sys\n世界书深度条目');
+      expect(captured!['messages'], [
+        {'role': 'user', 'content': 'u1'},
+        {'role': 'user', 'content': '作者注'},
+        {'role': 'assistant', 'content': 'a1'},
+        {'role': 'user', 'content': 'u2'},
+        {'role': 'user', 'content': '后置指令'},
+      ]);
+    });
+
+    test('OpenAI 兼容端保持 system 身份和位置，只去掉标记', () async {
+      Map<String, dynamic>? captured;
+      final client = MockClient((req) async {
+        captured = jsonDecode(req.body) as Map<String, dynamic>;
+        return http.Response(
+            'data: {"choices":[{"finish_reason":"stop","delta":{}}]}\n\n',
+            200);
+      });
+      final p = OpenAICompatProvider(
+          id: 'o', label: 'O', model: 'm', apiKey: 'k', httpClient: client);
+      await p.streamWithResult(wireInput(anchored));
+      expect(captured!['messages'], [
+        for (final m in anchored) {'role': m['role'], 'content': m['content']},
+      ]);
     });
   });
 

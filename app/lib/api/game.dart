@@ -362,6 +362,12 @@ extension ApiGame on ApiClient {
       final bindings = await currentBindings(_db, memberIds);
       final isolation = _newSessionIsolation(sessionId);
       final firstMessageId = firstReply == null ? null : newId();
+      // 首句和之后的玩家消息一样，保存前按卡里的玩家输入脚本改写。
+      // 创建请求指纹仍记原文，重放比对不受脚本影响。
+      final savedReply = firstReply == null || cardRegexScripts(card).isEmpty
+          ? firstReply
+          : rewriteUserInput(
+              firstReply, {cardId: card}, await persona_store.readPlayerPersona());
       final mounts = <String>[];
       final policy = await WorldbookSourcePolicy.forNewSession(_db,
           bindings: bindings, novelId: null, selections: null, mounts: mounts);
@@ -382,6 +388,8 @@ extension ApiGame on ApiClient {
               'request': jsonDecode(requestJson),
               if (firstMessageId != null)
                 'initial_user_message_id': firstMessageId,
+              if (savedReply != firstReply)
+                'initial_user_message_saved': savedReply,
             })),
           ));
       final historyState = await captureEffectiveHistoryState(
@@ -404,7 +412,7 @@ extension ApiGame on ApiClient {
               id: firstMessageId!,
               sessionId: sessionId,
               role: 'user',
-              content: Value(firstReply),
+              content: Value(savedReply!),
             ));
       }
       await finalizeEffectiveHistoryMutation(
@@ -422,8 +430,11 @@ extension ApiGame on ApiClient {
         final session = await _isolationSession(sid);
         final record = decodeDict(session.creationRecord);
         final operation = record['operation_id'];
-        final content = _storedCreationRequest(
-            session.creationRecord)?['initial_user_message'];
+        final saved = record['initial_user_message_saved'];
+        final content = saved is String
+            ? saved
+            : _storedCreationRequest(
+                session.creationRecord)?['initial_user_message'];
         if (operation is! String ||
             _gameSessionIdFor(operation) != sid ||
             session.mode != 'single' ||

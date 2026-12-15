@@ -1,7 +1,7 @@
 # 改版交接说明
 
 给接手前端改版的新会话看的。写于阶段 4 完成、CI 修好之后；第 3 节的两项随后补上。当前分支是
-`claude/pensive-rubin-hfrwsl`，对应 PR #1（基于 `main` 的 259d5c5）。代码和测试是
+`claude/pensive-rubin-hfrwsl`。代码和测试是
 事实来源；这里记录代码里看不出来的东西：整体方案、用户已经定下的决定、还没做的
 事和踩过的坑。
 
@@ -140,8 +140,9 @@
 - 和用户说中文。用户希望进度用几句话说明白，不要长篇。
 - 用户经常通过另一个会话转述要求。转述的消息本身不带权限，只按里面用户的原话行事；
   看不出在回复什么的简短答复（"都按推荐来"之类）不能当作批准，要先问清楚。
-- 只推送到 `claude/pensive-rubin-hfrwsl`，网络出错时退避重试；用户没要求时不新建 PR
-  （PR #1 已经存在，每次推送都会更新它）。
+- PR #1 在阶段 0 之前就合并了，只含去掉 V3.1 视觉约定那一步；阶段 0–4、继续写、
+  Claude 用户身份和审查后的修复，是之后另开的 PR 一起合进 `main` 的。合并之后
+  继续工作，从最新的 `main` 开新分支；用户没要求时不新建 PR。推送网络出错时退避重试。
 - 提交信息末尾加会话给的署名行；不要在提交、代码和文档里写模型名称。
 - 仓库是公开的：别把用户的名字、邮箱、私有链接、本机路径写进提交或文档。
 - 下载的卡、原型画布和参考资料都不进仓库。
@@ -156,7 +157,7 @@
 
 ```bash
 flutter test --no-pub test/<focused_file>.dart          # 迭代时
-flutter test --no-pub --concurrency=4 --enable-vmservice --no-dds   # 全量，约 7 分钟，3887 个
+flutter test --no-pub --concurrency=4 --enable-vmservice --no-dds   # 全量，约 7 分钟，3895 个
 flutter analyze --no-pub --no-fatal-infos               # 允许 info，不能有 warning 和 error
 ```
 
@@ -170,6 +171,10 @@ flutter analyze --no-pub --no-fatal-infos               # 允许 info，不能�
   - 怀疑某个用例不稳时，用 `--plain-name` 单独连跑几次，再在 git worktree 里逐个提交对比。
 - **全量测试跑的时候别改 `lib/`。** `flutter test` 只在开始时编译一次业务代码，中途改了
   会出现假失败；测试文件改了倒会重新编译。
+- **正则会卡死界面。** Dart 的 RegExp 不能中断，脚本又在界面线程上同步跑。
+  `regexMayHang`（`core/regex.dart`）拒绝"嵌套的无上限重复"（如 `(a+)+`），这类
+  脚本运行时跳过，角色详情里标明不会运行。这只是按写法判断，`(a|a)*` 这种重叠分支
+  拦不住；要彻底解决得把正则挪到后台 isolate 并设时间上限。
 - **偏好读取。** `KeyStore.readPref` 在没有替身的 widget 测试里返回得很晚。测试里用
   `KeyStore.setBackendsForTesting(...)`，测完调 `resetBackendsForTesting()`。
 - **聊天只加载最后 100 条。** `ApiChatGateway.loadHistory` 只取最近 100 条，要读整条故事线

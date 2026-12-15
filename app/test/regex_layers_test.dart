@@ -26,6 +26,7 @@ import 'package:muse_app/core/presets.dart';
 import 'package:muse_app/core/regex.dart';
 import 'package:muse_app/core/services/key_store.dart';
 import 'package:muse_app/core/turn_model_snapshot.dart';
+import 'package:muse_app/ui/roster/regex_scripts_panel.dart';
 import 'package:muse_app/ui/roster/roster_detail_page.dart';
 import 'package:muse_app/ui/theme/muse_shell_theme_data.dart';
 import 'package:muse_app/ui/theme/muse_shell_tokens.dart';
@@ -170,6 +171,71 @@ void main() {
     });
   });
 
+  group('older and risky scripts', () {
+    test('substituteRegex stored as true expands macros in the pattern', () {
+      final script = _script('/{{char}}：/g', '', extra: {'substituteRegex': true});
+      expect(
+          applyRegexScripts('Aria：你好', [script],
+              placement: 'ai_output',
+              layers: const {RegexLayer.saved},
+              macros: macros),
+          '你好');
+      final off = _script('/{{char}}：/g', '', extra: {'substituteRegex': false});
+      expect(
+          applyRegexScripts('Aria：你好', [off],
+              placement: 'ai_output',
+              layers: const {RegexLayer.saved},
+              macros: macros),
+          'Aria：你好');
+    });
+
+    test('nested unbounded repeats are recognised', () {
+      for (final pattern in [
+        r'(a+)+$',
+        r'(?:x*y)*',
+        r'(\d+)+',
+        r'([a-z]+)*',
+        r'((ab)+c)+',
+        r'(a{2,})+',
+        r'(a+){1,}',
+      ]) {
+        expect(regexMayHang(pattern), isTrue, reason: pattern);
+      }
+      for (final pattern in [
+        r'<status>[\s\S]*?</status>',
+        r'(\d+)',
+        r'(ab)+',
+        r'(a+)?',
+        r'(a{1,3})+',
+        r'[(+)]+',
+        r'\(a+\)+',
+        r'^(.*?)：',
+      ]) {
+        expect(regexMayHang(pattern), isFalse, reason: pattern);
+      }
+    });
+
+    test('a pattern that could hang is skipped and marked on the list',
+        () async {
+      final risky = _script(r'/(a+)+$/', 'x', markdownOnly: true);
+      final text = '${'a' * 40}b';
+      final watch = Stopwatch()..start();
+      expect(
+          applyRegexScripts(text, [risky],
+              placement: 'ai_output', layers: const {RegexLayer.display}),
+          text);
+      expect(watch.elapsed, lessThan(const Duration(seconds: 1)));
+      final described = describeCardRegexScripts({
+        'extensions': {
+          'regex_scripts': [risky, _script('/a/', 'b')]
+        }
+      });
+      expect(described.map((s) => s.mayHang), [true, false]);
+      expect(describeRegexScript(described.first), contains('可能让界面卡死'));
+      expect(describeRegexScript(described.last), isNot(contains('卡死')));
+    });
+  });
+
   group('scripts in a card', () {
     test('only a switched-on display script needs the persona', () {
       expect(cardHasDisplayRegex(null), isFalse);
@@ -219,7 +285,13 @@ void main() {
     test('both places are read, the old top-level list first', () {
       final scripts = cardRegexScripts(card);
       expect(scripts.map((s) => s['findRegex']), ['old', '/a/', '/<s>.*<\\/s>/s']);
-      expect(() => cardRegexScripts(card, strict: true),
+      // A bad item in the SillyTavern list is skipped everywhere, generation
+      // included; only the old top-level list still fails a turn.
+      expect(cardRegexScripts(card, strict: true), hasLength(3));
+      expect(
+          () => cardRegexScripts({
+                'regex_scripts': [null]
+              }, strict: true),
           throwsA(isA<FormatException>()));
     });
 
@@ -445,6 +517,31 @@ void main() {
       expect(results.single.content, contains('我带了Aria的橘子'));
     });
 
+    test('a broken item in the SillyTavern list does not stop a turn',
+        () async {
+      final db = Engine.instance.db;
+      await db.into(db.conversations).insert(ConversationsCompanion.insert(
+          id: 's2',
+          memberIds: const Value('["c1"]'),
+          speakerStrategy: const Value('manual')));
+      final results = await handleUser(db,
+          sessionId: 's2',
+          content: '你好',
+          cards: {
+            'c1': {
+              'name': 'Aria',
+              'extensions': {
+                'regex_scripts': [
+                  null,
+                  _script('/你好/g', '早上好', placement: [1]),
+                ],
+              },
+            },
+          },
+          defaultProvider: 'mock');
+      expect(results.single.content, contains('早上好'));
+    });
+
     test('regeneration does not rewrite the saved player message', () {
       const cards = {
         'c1': {
@@ -500,6 +597,32 @@ void main() {
             },
           },
         };
+
+    test('the first line from the opening preview is rewritten too',
+        () async {
+      final card = stCard();
+      ((card['data'] as Map)['extensions'] as Map)['regex_scripts'] = [
+        _script('/苹果/g', '{{char}}的香蕉', placement: [1]),
+      ];
+      final imported =
+          await api.importCardFile(utf8.encode(jsonEncode(card)), 'aria.json');
+      Future<({String sessionId, List<String> memberIds, bool reused})>
+          start() => api.startGameChat(
+              operationId: 'first-line',
+              cardId: imported.id,
+              opening: GameChatOpening.none,
+              initialUserMessage: '我带了苹果');
+      final session = await start();
+      final saved = await (db.select(db.messages)
+            ..where((t) => t.role.equals('user')))
+          .getSingle();
+      expect(saved.content, '我带了Aria的香蕉');
+      // The saved row is still recognised as the pending first line, and
+      // replaying the same request reuses the chat.
+      final pending = await api.pendingFirstGameReply(session.sessionId, 'main');
+      expect(pending, (messageId: saved.id, content: '我带了Aria的香蕉'));
+      expect((await start()).reused, isTrue);
+    });
 
     test('import shows the scripts; the switch saves a new revision', () async {
       final bytes = utf8.encode(jsonEncode(stCard()));

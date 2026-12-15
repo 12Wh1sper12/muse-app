@@ -22,7 +22,8 @@ String describeRegexScript(CardRegexScript script) {
       },
   ];
   final where = targets.isEmpty ? '全部文本' : targets.join('、');
-  return '$where · ${layers.join('、')}';
+  final hang = script.mayHang ? ' · 查找式可能让界面卡死，不会运行' : '';
+  return '$where · ${layers.join('、')}$hang';
 }
 
 /// The regex scripts a card carries. On import it only counts them; on the
@@ -51,6 +52,9 @@ class RegexScriptsPanel extends StatelessWidget {
     final summary = on == scripts.length
         ? '${scripts.length} 条，都会生效。'
         : '${scripts.length} 条，$on 条生效，${scripts.length - on} 条作者默认关着。';
+    final hanging = scripts.where((s) => s.mayHang).length;
+    final hangNote =
+        hanging == 0 ? '' : '其中 $hanging 条的查找式可能让界面卡死，不会运行。';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -60,7 +64,7 @@ class RegexScriptsPanel extends StatelessWidget {
           editable
               ? '卡作者写的文本替换规则，常用来隐藏或整理状态栏。'
                   '不想要的可以关掉。'
-              : '$summary卡作者写的文本替换规则，常用来隐藏或整理状态栏。'
+              : '$summary$hangNote卡作者写的文本替换规则，常用来隐藏或整理状态栏。'
                   '导入后可以在角色详情里逐条关掉。',
           key: const Key('regex-scripts-summary'),
           style: MuseShellType.label.copyWith(color: palette.ink2),

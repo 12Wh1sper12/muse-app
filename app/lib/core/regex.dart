@@ -161,18 +161,30 @@ String _runScript(
   }
   var find = findRaw;
   if (macros != null) {
-    switch (_intOf(script['substituteRegex'])) {
+    // 旧版酒馆存 true / false，新版存 0 / 1 / 2（2 为转义后展开）。
+    final substitute = switch (script['substituteRegex']) {
+      true => 1,
+      false => 0,
+      final value => _intOf(value),
+    };
+    switch (substitute) {
       case 1:
         find = expandMacros(find, context: macros);
       case 2:
         find = expandMacros(find, context: _escapedMacros(macros));
     }
   }
+  final literal = _regexLiteral.firstMatch(find);
+  final source = literal?.group(1) ?? find;
+  if (regexMayHang(source)) {
+    logSwallowed('runRegexScripts(模式 "$findRaw")',
+        const FormatException('嵌套的无上限重复，可能卡死，已跳过'));
+    return out;
+  }
   try {
-    final literal = _regexLiteral.firstMatch(find);
     final flags = literal?.group(2) ?? '';
     final pattern = RegExp(
-      literal?.group(1) ?? find,
+      source,
       caseSensitive: !flags.contains('i'),
       multiLine: flags.contains('m'),
       dotAll: literal == null || flags.contains('s'),
@@ -202,6 +214,76 @@ String _runScript(
     logSwallowed('runRegexScripts(模式 "$findRaw")', e);
     return out;
   }
+}
+
+final _hangCache = <String, bool>{};
+
+/// Whether [pattern] repeats, without an upper bound, a group that itself
+/// repeats without an upper bound, such as `(a+)+` or `(?:x*y)*`.
+///
+/// Dart's RegExp cannot be interrupted, and such patterns can backtrack for
+/// an exponential time on a near-miss input, freezing whatever runs them.
+/// Scripts with these patterns are skipped. The check is syntactic: it does
+/// not catch every slow pattern (overlapping alternatives such as `(a|a)*`
+/// pass), only the common nested-repetition shape.
+bool regexMayHang(String pattern) {
+  final cached = _hangCache[pattern];
+  if (cached != null) return cached;
+  if (_hangCache.length > 256) _hangCache.clear();
+  return _hangCache[pattern] = _nestedUnboundedRepeat(pattern);
+}
+
+bool _nestedUnboundedRepeat(String p) {
+  // One frame per open group: whether something inside repeats unboundedly.
+  final frames = <bool>[false];
+  var i = 0;
+  // Length of an unbounded quantifier starting at [at], or 0.
+  int unbounded(int at) {
+    if (at >= p.length) return 0;
+    final c = p[at];
+    if (c == '+' || c == '*') return 1;
+    if (c == '{') {
+      final m = RegExp(r'\{\d*,\}').matchAsPrefix(p, at);
+      if (m != null) return m.end - at;
+    }
+    return 0;
+  }
+
+  while (i < p.length) {
+    final c = p[i];
+    if (c == '\\') {
+      i += 2;
+      if (unbounded(i) > 0) frames[frames.length - 1] = true;
+      continue;
+    }
+    if (c == '[') {
+      i++;
+      if (i < p.length && p[i] == '^') i++;
+      if (i < p.length && p[i] == ']') i++;
+      while (i < p.length && p[i] != ']') {
+        i += p[i] == '\\' ? 2 : 1;
+      }
+      i++;
+      if (unbounded(i) > 0) frames[frames.length - 1] = true;
+      continue;
+    }
+    if (c == '(') {
+      frames.add(false);
+      i++;
+      continue;
+    }
+    if (c == ')') {
+      final inner = frames.length > 1 ? frames.removeLast() : false;
+      i++;
+      final repeated = unbounded(i) > 0;
+      if (repeated && inner) return true;
+      if (repeated || inner) frames[frames.length - 1] = true;
+      continue;
+    }
+    i++;
+    if (unbounded(i) > 0) frames[frames.length - 1] = true;
+  }
+  return false;
 }
 
 List<String> _trimStrings(Map<String, dynamic> script, MacroContext? macros) {
@@ -239,13 +321,14 @@ String _expand(String template, RegExpMatch match, List<String> trims,
 /// 卡里带的正则脚本：先顶层 `regex_scripts`（平铺旧卡），再
 /// `extensions.regex_scripts`（酒馆）。
 ///
-/// 不是对象的项默认跳过；[strict] 为 true 时抛 [FormatException]，生成回合
-/// 用它，坏掉的卡在调用模型之前就失败，和以前一样。
+/// 不是对象的项默认跳过；[strict] 为 true 时，顶层旧列表里的坏项抛
+/// [FormatException]（生成回合用它，和以前一样在调用模型之前就失败）。
+/// 酒馆 `extensions.regex_scripts` 里的坏项一律跳过，和导入、显示一致。
 List<Map<String, dynamic>> cardRegexScripts(Map<String, dynamic>? card,
     {bool strict = false}) {
   if (card == null) return const [];
   final out = <Map<String, dynamic>>[];
-  void addAll(Object? list) {
+  void addAll(Object? list, {required bool strict}) {
     if (list is! List) return;
     for (final item in list) {
       if (item is Map) {
@@ -256,9 +339,9 @@ List<Map<String, dynamic>> cardRegexScripts(Map<String, dynamic>? card,
     }
   }
 
-  addAll(card['regex_scripts']);
+  addAll(card['regex_scripts'], strict: strict);
   final extensions = card['extensions'];
-  if (extensions is Map) addAll(extensions['regex_scripts']);
+  if (extensions is Map) addAll(extensions['regex_scripts'], strict: false);
   return out;
 }
 
@@ -284,6 +367,9 @@ class CardRegexScript {
   /// 生效位，[placements] 的键；没写生效位时为空，表示全部生效。
   final Set<String> placementNames;
 
+  /// 查找式可能卡死（[regexMayHang]），运行时会跳过。
+  final bool mayHang;
+
   const CardRegexScript({
     required this.source,
     required this.index,
@@ -291,6 +377,7 @@ class CardRegexScript {
     required this.enabled,
     required this.layers,
     required this.placementNames,
+    this.mayHang = false,
   });
 }
 
@@ -321,6 +408,7 @@ List<CardRegexScript> describeCardRegexScripts(Map<String, dynamic> card) {
         enabled: script['disabled'] != true,
         layers: regexLayersOf(script),
         placementNames: names,
+        mayHang: _findMayHang(script),
       ));
     }
   }
@@ -329,6 +417,12 @@ List<CardRegexScript> describeCardRegexScripts(Map<String, dynamic> card) {
   final extensions = card['extensions'];
   if (extensions is Map) collect('extensions', extensions['regex_scripts']);
   return out;
+}
+
+bool _findMayHang(Map<String, dynamic> script) {
+  final find = script['findRegex'] ?? script['find'] ?? script['pattern'];
+  if (find is! String || find.isEmpty) return false;
+  return regexMayHang(_regexLiteral.firstMatch(find)?.group(1) ?? find);
 }
 
 /// 打开或关掉一条脚本的补丁，交给 `patchCard` / `updateCard`。

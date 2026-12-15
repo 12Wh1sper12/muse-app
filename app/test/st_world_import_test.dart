@@ -122,14 +122,18 @@ void main() {
       expect(pier.containsKey('disable'), isFalse);
       expect(pier['enabled'], isTrue);
       expect(pier['position'], 'before_char');
-      expect(pier.containsKey('preventRecursion'), isFalse);
-      expect(pier.containsKey('excludeRecursion'), isFalse);
+      expect(pier['preventRecursion'], isFalse);
+      expect(pier['excludeRecursion'], isFalse);
       expect((pier['extensions'] as Map)['position'], 0);
 
+      // Recursion controls keep their SillyTavern names so the scanner
+      // applies them.
       final lighthouse = entries[1]!;
       expect(lighthouse['position'], 'after_char');
-      expect(lighthouse.containsKey('preventRecursion'), isFalse);
-      expect((lighthouse['extensions'] as Map)['prevent_recursion'], isTrue);
+      expect(lighthouse['preventRecursion'], isTrue);
+      expect(
+          (lighthouse['extensions'] as Map).containsKey('prevent_recursion'),
+          isFalse);
 
       final fog = entries[2]!;
       expect(fog['position'], 'in_chat');
@@ -151,8 +155,8 @@ void main() {
     test('reports rules kept without effect instead of rejecting', () {
       final warnings =
           parseWorldbookImportFile(stWorldFile(), 'w.json').warnings;
-      expect(warnings, hasLength(5));
-      expect(warnings, contains(contains('「不再触发递归」')));
+      expect(warnings, hasLength(4));
+      expect(warnings, isNot(contains(contains('递归'))));
       expect(warnings, contains(contains('作者注')));
       expect(warnings, contains(contains('outlet')));
       expect(warnings, contains(contains('「整词匹配」')));
@@ -204,15 +208,82 @@ void main() {
       });
     }
 
-    test('list-form files keep their strict rules', () {
+    test('list-form files accept boolean recursion controls', () {
       final bytes = utf8.encode(jsonEncode({
         'name': 'x',
         'entries': [
-          {'keys': ['a'], 'content': 'a', 'preventRecursion': false}
+          {'keys': ['a'], 'content': 'a', 'preventRecursion': true},
+          {'keys': ['b'], 'content': 'b', 'excludeRecursion': false},
         ],
       }));
-      expect(() => parseWorldbookImportFile(bytes, 'x.json'),
-          throwsA(isA<WorldbookImportException>()));
+      final preview = parseWorldbookImportFile(bytes, 'x.json');
+      expect(preview.entries.first['preventRecursion'], isTrue);
+      expect(preview.warnings, isEmpty);
+    });
+
+    for (final entry in <Map<String, dynamic>>[
+      {'keys': ['a'], 'content': 'a', 'preventRecursion': 'yes'},
+      {'keys': ['a'], 'content': 'a', 'excludeRecursion': 1},
+      {'keys': ['a'], 'content': 'a', 'recursive': true},
+    ]) {
+      test('list-form files still reject ${entry.keys.last}: '
+          '${entry.values.last}', () {
+        final bytes = utf8.encode(jsonEncode({
+          'name': 'x',
+          'entries': [entry],
+        }));
+        expect(() => parseWorldbookImportFile(bytes, 'x.json'),
+            throwsA(isA<WorldbookImportException>()));
+      });
+    }
+  });
+
+  group('recursion controls take effect after import', () {
+    // The lighthouse entry's content names keeper and fog; with
+    // preventRecursion it pulls neither in. The fog entry's content names
+    // the harbor; with excludeRecursion the harbor entry only triggers from
+    // chat text. The scanner's default depth is three rounds.
+    List<int> chain({required bool controls}) => utf8.encode(jsonEncode({
+          'entries': {
+            '0': stEntry(0,
+                key: ['bell'], content: 'The bell rings for the ferry.'),
+            '1': stEntry(1,
+                key: ['ferry'], content: 'The ferry passes the lighthouse.'),
+            '2': stEntry(2,
+                key: ['lighthouse'],
+                content: 'The keeper watches the fog.',
+                preventRecursion: controls),
+            '3': stEntry(3, key: ['keeper'], content: 'The keeper is old.'),
+            '4': stEntry(4,
+                key: ['fog'], content: 'Fog closes the harbor in autumn.'),
+            '5': stEntry(5,
+                key: ['harbor'],
+                content: 'The harbor master keeps the ledger.',
+                extra: {'excludeRecursion': controls}),
+          },
+        }));
+
+    Set<Object?> hits(List<int> file, String text) {
+      final entries = [
+        for (final e in parseWorldbookImportFile(file, 'chain.json').entries)
+          Map<String, dynamic>.from(e)
+      ];
+      return {
+        for (final e in scanWorldbook(entries, text, recursive: true))
+          e['uid']
+      };
+    }
+
+    test('preventRecursion stops the chain at that entry', () {
+      expect(hits(chain(controls: false), 'At the lighthouse.'),
+          containsAll([2, 3, 4]));
+      expect(hits(chain(controls: true), 'At the lighthouse.'), {2});
+    });
+
+    test('excludeRecursion entries only trigger from chat text', () {
+      expect(hits(chain(controls: false), 'Fog again.'), containsAll([4, 5]));
+      expect(hits(chain(controls: true), 'Fog again.'), {4});
+      expect(hits(chain(controls: true), 'Ask at the harbor.'), {5});
     });
   });
 
@@ -255,10 +326,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('North Pier'), findsOneWidget);
       expect(find.textContaining('5 个条目'), findsOneWidget);
-      for (var index = 0; index < 5; index++) {
+      for (var index = 0; index < 4; index++) {
         expect(find.byKey(Key('worldbook-import-warning-$index')),
             findsOneWidget);
       }
+      expect(find.byKey(const Key('worldbook-import-warning-4')), findsNothing);
       final confirm = find.byKey(const Key('confirm-worldbook-import'));
       await tester.scrollUntilVisible(confirm, 200,
           scrollable: find.byType(Scrollable).first);

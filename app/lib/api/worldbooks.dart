@@ -92,10 +92,13 @@ const _worldbookKnownEntryFields = {
   'match_mode',
   'uid',
   'id',
-  // These are recognized external controls with no equivalent Muse behavior.
-  'recursive',
+  // Recursion controls the scanner applies (SillyTavern semantics):
+  // preventRecursion stops an entry's content from triggering others,
+  // excludeRecursion stops an entry from being triggered by recursion.
   'preventRecursion',
   'excludeRecursion',
+  // A recognized external control with no equivalent Muse behavior.
+  'recursive',
 };
 
 bool _finiteNum(Object? value) => value is num && value.isFinite;
@@ -138,8 +141,7 @@ void _validateImportedEntry(Map<String, dynamic> entry, int index,
     if (!_worldbookKnownEntryFields.contains(key)) continue;
     final value = entry[key];
     final location = '$prefix.$key';
-    if (const {'recursive', 'preventRecursion', 'excludeRecursion'}
-        .contains(key)) {
+    if (key == 'recursive') {
       _importInvalid(WorldbookImportProblem.unsupportedField, location);
     }
     if (value == null) continue;
@@ -165,7 +167,9 @@ void _validateImportedEntry(Map<String, dynamic> entry, int index,
       'constant',
       'enabled',
       'ignoreBudget',
-      'groupOverride'
+      'groupOverride',
+      'preventRecursion',
+      'excludeRecursion',
     }.contains(key)) {
       if (value is! bool) {
         _importInvalid(WorldbookImportProblem.invalidField, location);
@@ -440,19 +444,8 @@ Map<String, dynamic> _fromSillyTavernEntry(Map<String, dynamic> entry,
     }
   }
 
-  for (final (key, extension, label) in const [
-    ('preventRecursion', 'prevent_recursion', '不再触发递归'),
-    ('excludeRecursion', 'exclude_recursion', '不被递归触发'),
-  ]) {
-    if (!entry.containsKey(key)) continue;
-    final value = entry.remove(key);
-    if (value == true) {
-      extensions[extension] = true;
-      warn('使用了「$label」，Muse 暂不支持，已保留但不生效。');
-    } else if (value != false && value != null) {
-      _importInvalid(WorldbookImportProblem.invalidField, '$location.$key');
-    }
-  }
+  // preventRecursion / excludeRecursion keep their SillyTavern names and
+  // meaning; the shared validation checks they are booleans.
 
   for (final rule in _sillyTavernInactiveRules.entries) {
     final value = entry[rule.key];

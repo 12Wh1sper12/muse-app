@@ -146,6 +146,10 @@ extension ApiNovels on ApiClient {
             revisionId: row['revision_id'] as String?,
             sourceCardId: row['source_card_id'] as String?,
             sourceRevisionId: row['source_revision_id'] as String?,
+            multiCharacter: switch (row['data']) {
+              final Map data => readMultiCharacterMark(data.cast()),
+              _ => null,
+            },
           ),
       ];
 

@@ -25,7 +25,8 @@
 | （内部）story line | `storyLineId`，`defaultStoryLineId = 'main'` | `conversations.story_lines` | 会话内部分线机制。新界面只用 `main`，不向用户展示，和产品里的“故事线”不是一回事 |
 | （遗留）剧本包 | scenario package | `scenarios`，`data.version == 1` | 只剩 `saveScenario` 写入，新界面不使用 |
 | 多角色卡 | `MultiCharacterMark`（`core/multi_character.dart`） | 卡片 JSON 的 `extensions.muse.multi_character`（bool）与 `seat` | 一张卡里写了好几个角色（世界卡、旁白卡、群像卡）。导入时按规则初筛并预选，用户可改；拆分留给导演（阶段 6） |
-| 主持 / 普通角色 | `CardSeat.host` / `CardSeat.member` | `extensions.muse.seat` | 多角色卡在副本里的位置：主持负责旁白和配角，普通角色只演自己 |
+| 主持 / 普通角色 | `CardSeat.host` / `CardSeat.member`；副本里的 `NovelMember.isHost` | `extensions.muse.seat` | 多角色卡在副本里的位置：主持负责旁白和配角，普通角色只演自己。一个副本最多一个主持：已有主持时再加进来的多角色卡按普通角色坐，在副本页换主持只改副本里的复制品 |
+| 发言方式 | `speakerStrategy`（`gameSpeakerStrategies`，`application/game_workspace.dart`） | `conversations.speaker_strategy` | 群聊每轮谁说：自然（`natural`，副本群聊的默认）、轮流、全员、手动。单人故事线固定为手动 |
 | 正则脚本 | `CardRegexScript`（`core/regex.dart`） | 卡片 JSON 的 `extensions.regex_scripts`（旧卡在顶层 `regex_scripts`） | 酒馆的 regex 扩展。三层：改写保存的原文、只改发给模型的内容（`promptOnly`）、只改显示（`markdownOnly`）。导入后默认生效，在角色详情里逐条关掉 |
 | HTML 面板 | `BlockKind.panel`、`PanelNode`（`core/chat/html_panel.dart`） | 不落库，按消息原文现解析 | 消息里卡片要求的状态栏、表格、折叠块，画成原生卡片；不跑脚本 |
 | 继续写 / 续写 | `ChatController.continueMessage`（`extendMessage`）/ `resumePartialReply`（`resumePartial`） | 最后一条 AI 消息的新版本：原文 + 接着写的部分 | 继续写接任何一条最新的 AI 回复；续写只接被截断的回复。输入栏的"继续"（`continueConversation`）是另说一条新消息 |
@@ -37,7 +38,7 @@
 
 底部导航三栏：**游戏 | 写作 | 角色**（`ui/home/muse_home.dart` 的 `MuseHome`）。
 
-- **游戏 / 写作**（`ui/home/works_tab.dart`）：列出该类作品，可新建（名字 + 简介）。阶段 4、5 做出新页面前，点开作品仍进旧的 `NovelDetailPage`。
+- **游戏 / 写作**（`ui/home/works_tab.dart`）：列出该类作品，可新建（名字 + 简介）。书在书页 `BookPage` 里打开，副本在副本页 `GamePage`（`ui/game/`）里打开。
 - **角色**（`ui/roster/`）：角色库，**唯一的导入入口**。卡片墙、搜索、多角色筛选、详情页；第二栏是全局世界书（暂用旧页面）。
 - 旧首页 `WorkspaceTabs`（对话 | 作品 | 资料库）只留给旧页面的测试，经 `MuseApp(legacyHome: true)` 打开，阶段 7 删除。
 
@@ -63,7 +64,8 @@
 | 改角色库卡片的多角色标记 | `setCardMultiCharacterMark(cardId, mark)`：存成新修订，已复制进作品的角色不受影响 |
 | 读写玩家设定 | `playerPersona()` / `savePlayerPersona(persona)`：保存时去掉首尾空白，名字最多 40 字、自我介绍最多 4000 字，全空即清除 |
 | 新建副本或书并加入角色 | `createNovelFromLibrary(kind:, name:, sourceCardIds:)`：一个事务完成，任何一张卡不可用都整体回滚 |
-| 作品里的角色 | `listNovelMembers(novelId)` |
+| 作品里的角色 | `listNovelMembers(novelId)`：带复制品自己的多角色标记（`multiCharacter`、`isHost`） |
+| 副本页的状态和操作 | `GameWorkspaceController`（`application/game_workspace.dart`）：加角色（`addFromLibrary`）、换席位（`setSeat`）、新故事线（`createStoryLine`） |
 | 作品下的故事线 / 对话 | `listNovelConversations(novelId)`：带最后一条消息摘要 |
 | 新建故事线 / 对话 | `createSessionFromNovel(novelId, memberIds:, opening:, openingCardId:, name:)`：不传 `memberIds` 时用作品里的全部角色；一人为单聊，多人为群聊 |
 

@@ -40,7 +40,9 @@ class CardImportOperation {
     }
   }
 
-  Future<({String id, String name})> confirm() {
+  /// [mark] is the user's multi-character decision. It is written only when
+  /// the card is saved; a confirm that already succeeded returns that card.
+  Future<({String id, String name})> confirm({MultiCharacterMark? mark}) {
     if (_previewing) throw StateError('Wait for the preview to finish');
     if (result case final saved?) return Future.value(saved);
     if (_pending case final pending?) return pending;
@@ -48,7 +50,8 @@ class CardImportOperation {
     if (preview == null) throw StateError('Preview is required');
     _submitted = true;
     final future = api
-        .confirmCardImport(preview, operationId: operationId, novelId: novelId)
+        .confirmCardImport(preview,
+            operationId: operationId, novelId: novelId, mark: mark)
         .then((saved) {
       result = saved;
       return saved;

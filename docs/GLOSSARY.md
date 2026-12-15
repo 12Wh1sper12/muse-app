@@ -23,15 +23,28 @@
 | 开场 | `GameChatOpening`（`none` / `firstMes` / `alternate` / `custom`） | 会话第一条 assistant 消息，`provenance.kind = 'game_opening'` | 卡片开场白、备选开场白或自定义文本；AI 生成的开场也按自定义文本落库 |
 | （内部）story line | `storyLineId`，`defaultStoryLineId = 'main'` | `conversations.story_lines` | 会话内部分线机制。新界面只用 `main`，不向用户展示，和产品里的“故事线”不是一回事 |
 | （遗留）剧本包 | scenario package | `scenarios`，`data.version == 1` | 只剩 `saveScenario` 写入，新界面不使用 |
+| 多角色卡 | `MultiCharacterMark`（`core/multi_character.dart`） | 卡片 JSON 的 `extensions.muse.multi_character`（bool）与 `seat` | 一张卡里写了好几个角色（世界卡、旁白卡、群像卡）。导入时按规则初筛并预选，用户可改；拆分留给导演（阶段 6） |
+| 主持 / 普通角色 | `CardSeat.host` / `CardSeat.member` | `extensions.muse.seat` | 多角色卡在副本里的位置：主持负责旁白和配角，普通角色只演自己 |
 
 写作模式不设旁白角色。
+
+## 首页
+
+底部导航三栏：**游戏 | 写作 | 角色**（`ui/home/muse_home.dart` 的 `MuseHome`）。
+
+- **游戏 / 写作**（`ui/home/works_tab.dart`）：列出该类作品，可新建（名字 + 简介）。阶段 4、5 做出新页面前，点开作品仍进旧的 `NovelDetailPage`。
+- **角色**（`ui/roster/`）：角色库，**唯一的导入入口**。卡片墙、搜索、多角色筛选、详情页；第二栏是全局世界书（暂用旧页面）。
+- 旧首页 `WorkspaceTabs`（对话 | 作品 | 资料库）只留给旧页面的测试，经 `MuseApp(legacyHome: true)` 打开，阶段 7 删除。
 
 ## 界面配色
 
 | 产品用语 | 代码名 | 说明 |
 | --- | --- | --- |
-| 书配色 | `MuseShellPalette.book` | 写作模式的聊天壳 |
-| 游戏配色 | `MuseShellPalette.game` | 游戏模式的聊天壳 |
+| 书配色 | `MuseShellPalette.book` | 写作模式的聊天壳与写作栏 |
+| 游戏配色 | `MuseShellPalette.game` | 游戏模式的聊天壳与游戏栏 |
+| 角色库配色 | `MuseShellPalette.library` | 角色栏、角色详情与导入页 |
+
+新配色目前只有深色。页面经 `MuseShellScope` 套上配色和对应的 Material 主题，推入的新页面用 `museShellRoute` 带上打开它的那一栏的配色。
 
 视觉方向参考 SillyTavern（酒馆）和 Denova。配色和界面按服务的模式命名，不用带画面或意象的代号。
 
@@ -40,6 +53,9 @@
 | 用途 | 接口 |
 | --- | --- |
 | 列出副本或书 | `listNovelSummaries(kind: NovelKind.game / NovelKind.book)` |
+| 新建空的副本或书 | `createNovel(name:, description:, kind:)` |
+| 导入角色卡并打多角色标记 | `CardImportOperation.preview` → `GameCardImportView.multiCharacter`（规则初筛的依据）与 `suggestedMark`（文件自带的标记优先，否则按初筛预选主持）→ `confirm(mark:)` |
+| 改角色库卡片的多角色标记 | `setCardMultiCharacterMark(cardId, mark)`：存成新修订，已复制进作品的角色不受影响 |
 | 新建副本或书并加入角色 | `createNovelFromLibrary(kind:, name:, sourceCardIds:)`：一个事务完成，任何一张卡不可用都整体回滚 |
 | 作品里的角色 | `listNovelMembers(novelId)` |
 | 作品下的故事线 / 对话 | `listNovelConversations(novelId)`：带最后一条消息摘要 |

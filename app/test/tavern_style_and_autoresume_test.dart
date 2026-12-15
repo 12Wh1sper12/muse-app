@@ -56,7 +56,7 @@ void main() {
       return (novelId: novelId, sessionId: session.id);
     }))!;
 
-    await t.pumpWidget(MuseApp(
+    await t.pumpWidget(MuseApp(legacyHome: true,
       api: api,
       versionHistory: MessageVersionHistory(db),
     ));
@@ -100,7 +100,7 @@ void main() {
       ));
     });
 
-    await t.pumpWidget(MuseApp(
+    await t.pumpWidget(MuseApp(legacyHome: true,
       api: api,
       versionHistory: MessageVersionHistory(db),
     ));
@@ -131,7 +131,7 @@ void main() {
       ));
     });
 
-    await t.pumpWidget(MuseApp(
+    await t.pumpWidget(MuseApp(legacyHome: true,
       api: api,
       versionHistory: MessageVersionHistory(db),
     ));

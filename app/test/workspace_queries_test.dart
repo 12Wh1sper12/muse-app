@@ -356,7 +356,7 @@ void main() {
             .createChapter(novelId: novelId, title: 'Old chapter');
         return (novelId, chapterId);
       }))!;
-      await tester.pumpWidget(MuseApp(
+      await tester.pumpWidget(MuseApp(legacyHome: true,
         api: fixture.api,
         versionHistory: MessageVersionHistory(fixture.db),
         workspaceQueries: ApiWorkspaceQueries(
@@ -584,7 +584,7 @@ void main() {
         return (novelId, chapterId);
       }))!;
 
-      await tester.pumpWidget(MuseApp(
+      await tester.pumpWidget(MuseApp(legacyHome: true,
         api: fixture.api,
         workspaceQueries: fixture.queries,
         versionHistory: MessageVersionHistory(fixture.db),

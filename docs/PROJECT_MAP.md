@@ -34,7 +34,8 @@ Flutter UI（app/lib/ui/）
 2. **纯展示 UI 基础层（`app/lib/ui/theme/`、`app/lib/ui/components/`）**
    - 严禁导入 `api.dart`、`api/`、`business.dart`、`models.dart`、`application/` 或 `core/`（CI 门禁检查）。
    - 只消费值对象、枚举与回调，承载 V3.1 色彩/字阶/间距/动效 Token 与无边框基础原语。
-   - 新聊天壳的配色与动效在 `muse_shell_tokens.dart`：`MuseShellPalette.book`（书配色）与 `MuseShellPalette.game`（游戏配色）。动效件（淡入上移、折叠、抖动、交叉淡化）与滑动换版本组件只依赖 `package:flutter/widgets.dart`。
+   - 新界面的配色、字阶与动效在 `muse_shell_tokens.dart`：`MuseShellPalette.book`（书配色）、`MuseShellPalette.game`（游戏配色）与 `MuseShellPalette.library`（角色库配色）。动效件（淡入上移、折叠、抖动、交叉淡化）与滑动换版本组件只依赖 `package:flutter/widgets.dart`。
+   - `muse_shell_theme_data.dart` 把配色变成 Material 主题：`MuseShellScope` 包住一栏或一页，`museShellRoute` 让推入的页面沿用打开它的配色。`MuseShellTheme` 是 `InheritedTheme`，对话框、底部弹层与菜单会带上它。
 
 3. **应用编排层（`app/lib/application/`，经 `app/lib/business.dart` 导出）**
    - 承接跨 API 流程、串行保存、取消/中断恢复、工作区变更监听（`WorkspaceQueries`）与页面视图投影。
@@ -55,7 +56,8 @@ Flutter UI（app/lib/ui/）
 - **持久化版本**：SQLite physical schema **v31**、JSON 快照格式 **7**、便携资源封装 **1**。
 - **作品类型**：`scenarios.kind` 为 `game`（副本）或 `book`（书），由触发器拒绝其他值；接口不提供改类型；术语对照见 [GLOSSARY.md](GLOSSARY.md)。
 - **生成代码**：`app/lib/core/db/app_database.g.dart` 由 `build_runner` 生成，禁止手改；任何 schema 改动须同步维护迁移链、备份往返与迁移测试。
-- **启动链路**：`main.dart` → `initializeBusinessRuntime()`（`application/bootstrap.dart`）→ `MuseStartup` / `MuseApp`（`ui/muse_app.dart`），负责数据库初始化、偏好迁移、资源恢复与错误重试界面。
+- **启动链路**：`main.dart` → `initializeBusinessRuntime()`（`application/bootstrap.dart`）→ `MuseStartup` / `MuseApp`（`ui/muse_app.dart`），负责数据库初始化、偏好迁移、资源恢复与错误重试界面。首页是 `MuseHome`（`ui/home/muse_home.dart`，底部导航 游戏 | 写作 | 角色）；旧首页 `WorkspaceTabs` 只在 `MuseApp(legacyHome: true)` 下出现，阶段 7 删除。
+- **角色卡导入**：只从角色库（`ui/roster/roster_import_page.dart`）进入。导入时按规则初筛多角色卡（标签、设定里的“扮演所有 NPC / 旁白”等说法、列出的多个角色名），不调用 AI；标记写进卡片 JSON 的 `extensions.muse`（`multi_character`、`seat`），随卡片修订和备份一起保存，不改 schema。拆分交给导演（阶段 6）。
 - **视觉规范**：不设视觉契约。[DESIGN.md](DESIGN.md)（V3.1）已废弃，仅作历史参考；UI 测试只断言行为，不锁定颜色、尺寸、字阶与动效。
 - **核心协议文档**：
   - 回合提交、记忆派生、备份证明与输出隔离见 [TURN_COMMIT_CONTRACT.md](TURN_COMMIT_CONTRACT.md)

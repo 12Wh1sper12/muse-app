@@ -5,7 +5,8 @@ import 'package:flutter/widgets.dart';
 /// Colors for the redesigned chat shells. Kept apart from [MusePaletteTheme]
 /// so the old pages do not change while the new ones are built.
 ///
-/// [book] (书配色) is used by 写作 (books); [game] (游戏配色) by 游戏 (副本).
+/// [book] (书配色) is used by 写作 (books); [game] (游戏配色) by 游戏 (副本);
+/// [library] (角色库配色) by the character library.
 /// Visual direction for both follows SillyTavern and Denova: name new
 /// palettes by the mode they serve, never by an image or mood. Values are a
 /// starting point, not a test contract.
@@ -92,6 +93,25 @@ class MuseShellPalette {
     scrim: Color(0x59000000),
   );
 
+  /// 角色库配色: warm off-white text on graphite, verdigris accent. Used by
+  /// the 角色 tab (character library) of the new home.
+  static const library = MuseShellPalette(
+    canvas: Color(0xFF0F1012),
+    sheet: Color(0xF41A1B1F),
+    glass: Color(0xDB141518),
+    glassBlur: 18,
+    ink: Color(0xFFE8E4DC),
+    ink2: Color(0xFFA8A296),
+    ink3: Color(0xFF8F8A82),
+    accent: Color(0xFF8FC9B7),
+    accentPressed: Color(0xFFB2E0D1),
+    onAccent: Color(0xFF0C1814),
+    accentTint: Color(0x248FC9B7),
+    danger: Color(0xFFE9806B),
+    hairline: Color(0x1FE8E4DC),
+    scrim: Color(0x66000000),
+  );
+
   /// The palette of the nearest [MuseShellTheme], or [book].
   static MuseShellPalette of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<MuseShellTheme>()?.palette ??
@@ -149,19 +169,74 @@ class MuseShellPalette {
       scrim == other.scrim;
 
   @override
-  int get hashCode => Object.hash(canvas, sheet, glass, glassBlur, ink, ink2,
-      ink3, accent, accentPressed, onAccent, accentTint, danger, hairline, scrim);
+  int get hashCode => Object.hash(
+      canvas,
+      sheet,
+      glass,
+      glassBlur,
+      ink,
+      ink2,
+      ink3,
+      accent,
+      accentPressed,
+      onAccent,
+      accentTint,
+      danger,
+      hairline,
+      scrim);
 }
 
-/// Provides a [MuseShellPalette] to a shell subtree.
-class MuseShellTheme extends InheritedWidget {
+/// Provides a [MuseShellPalette] to a shell subtree. An [InheritedTheme], so
+/// dialogs, sheets and menus opened from the subtree keep the palette.
+class MuseShellTheme extends InheritedTheme {
   final MuseShellPalette palette;
 
-  const MuseShellTheme({super.key, required this.palette, required super.child});
+  const MuseShellTheme(
+      {super.key, required this.palette, required super.child});
+
+  @override
+  Widget wrap(BuildContext context, Widget child) =>
+      MuseShellTheme(palette: palette, child: child);
 
   @override
   bool updateShouldNotify(MuseShellTheme oldWidget) =>
       palette != oldWidget.palette;
+}
+
+/// Type scale for the redesigned shells. One family (Noto Sans SC); hierarchy
+/// comes from size, weight and tracking. Colors are applied by the caller.
+abstract final class MuseShellType {
+  static const family = 'NotoSansSC';
+
+  /// Page titles in the home tabs.
+  static const display = TextStyle(
+      fontFamily: family,
+      fontSize: 28,
+      height: 1.2,
+      fontWeight: FontWeight.w600,
+      letterSpacing: -0.3);
+
+  /// Card and section titles.
+  static const title = TextStyle(
+      fontFamily: family,
+      fontSize: 17,
+      height: 1.35,
+      fontWeight: FontWeight.w600);
+
+  static const body = TextStyle(fontFamily: family, fontSize: 15, height: 1.6);
+
+  static const label = TextStyle(fontFamily: family, fontSize: 13, height: 1.4);
+
+  static const caption =
+      TextStyle(fontFamily: family, fontSize: 12, height: 1.4);
+
+  /// Small uppercase-style section markers ("多角色", counts).
+  static const overline = TextStyle(
+      fontFamily: family,
+      fontSize: 11,
+      height: 1.3,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 1.1);
 }
 
 /// Motion for the redesigned shells: one ease-out curve with a long, soft

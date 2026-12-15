@@ -175,7 +175,7 @@ void main() {
       return id;
     }))!;
     await t.pumpWidget(
-        MuseApp(api: api, versionHistory: MessageVersionHistory(db)));
+        MuseApp(legacyHome: true, api: api, versionHistory: MessageVersionHistory(db)));
     await settle(t);
 
     await t.tap(find.widgetWithText(NavigationDestination, '作品'));

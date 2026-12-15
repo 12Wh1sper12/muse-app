@@ -64,7 +64,7 @@ void main() {
   }
 
   Future<void> mount(WidgetTester t, {bool works = true}) async {
-    await t.pumpWidget(MuseApp(
+    await t.pumpWidget(MuseApp(legacyHome: true,
         api: api,
         versionHistory: MessageVersionHistory(db),
         draftStore: drafts));

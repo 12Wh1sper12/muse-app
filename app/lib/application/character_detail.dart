@@ -84,6 +84,19 @@ class CharacterDetailController extends ObservableState {
 
   Future<File?> avatarFile(String? path) => api.cardAvatarFile(path);
 
+  /// The card's multi-character mark as stored (null when never set).
+  MultiCharacterMark? get multiCharacterMark {
+    final data = card?.data;
+    return data == null ? null : readMultiCharacterMark(data);
+  }
+
+  /// Saves a new multi-character mark as a new revision of the card.
+  Future<void> setMultiCharacterMark(MultiCharacterMark mark) => _run(() async {
+        await api.setCardMultiCharacterMark(cardId, mark);
+        markChanged();
+        await refresh();
+      });
+
   Future<List<NovelSummary>> listTargetNovels() => api.listNovelSummaries();
 
   Future<void> addToNovel(String targetNovelId) => _run(() async {

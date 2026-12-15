@@ -217,11 +217,15 @@ extension ApiCards on ApiClient {
   /// 改动原因（2026-09-30，M1 P0-2）：PNG 卡的图片本体即角色立绘，
   /// 此前直接丢弃；现导入时把 PNG 原图存为立绘文件，卡 data JSON
   /// 内 avatar 键存相对路径（无 schema 迁移）。
+  ///
+  /// [mark] 是用户确认过的多角色结论，写进卡的 `extensions.muse`；
+  /// 为 null 时不写。
   Future<({String id, String name})> importCardFile(
       List<int> bytes, String fileName,
-      {String? novelId}) async {
+      {String? novelId, MultiCharacterMark? mark}) async {
     final preview = await previewCardImport(bytes, fileName, novelId: novelId);
-    return confirmCardImport(preview, operationId: newId(), novelId: novelId);
+    return confirmCardImport(preview,
+        operationId: newId(), novelId: novelId, mark: mark);
   }
 
   Future<CardImportPreview> previewCardImport(List<int> bytes, String fileName,
@@ -271,17 +275,23 @@ extension ApiCards on ApiClient {
   }
 
   /// Unique operation IDs deduplicate retries; use a new ID to save another copy.
+  ///
+  /// [mark] is written into the new card's `extensions.muse`. A retry of a
+  /// committed operation, or a reused earlier import of the same file, keeps
+  /// the card as it was saved.
   Future<({String id, String name})> confirmCardImport(
           CardImportPreview preview,
           {required String operationId,
-          String? novelId}) =>
+          String? novelId,
+          MultiCharacterMark? mark}) =>
       _withCardFileWrite(this, () => _confirmCardImport(preview,
-          operationId: operationId, novelId: novelId));
+          operationId: operationId, novelId: novelId, mark: mark));
 
   Future<({String id, String name})> _confirmCardImport(
       CardImportPreview suppliedPreview,
       {required String operationId,
-      String? novelId}) async {
+      String? novelId,
+      MultiCharacterMark? mark}) async {
     final request = await _validateCardImportRequest(
         suppliedPreview.bytes, suppliedPreview.fileName,
         novelId: novelId, confirming: true);
@@ -364,7 +374,9 @@ extension ApiCards on ApiClient {
     try {
       await store.publish(op.id, path, preview.bytes);
       published = true;
-      final card = preview.card;
+      final card = mark == null
+          ? preview.card
+          : withMultiCharacterMark(preview.card, mark);
       if (preview.format == 'png') card['avatar'] = path;
       final cardData =
           WorldbookEntryJson.preserveCharacterBook(preview.rawJson, card);
@@ -784,6 +796,11 @@ extension ApiCards on ApiClient {
           {Iterable<String> removeKeys = const []}) =>
       _db.transaction(
           () => _saveCardRevision(id, card, removeKeys: removeKeys));
+
+  /// 改一张卡的多角色结论；和其它编辑一样产生新修订。已复制进作品的卡不受影响。
+  Future<void> setCardMultiCharacterMark(
+          String id, MultiCharacterMark mark) async =>
+      updateCard(id, multiCharacterMarkPatch(mark));
 
   Future<Map<String, dynamic>> _saveCardRevision(
       String id, Map<String, dynamic> patch,

@@ -276,7 +276,7 @@ void main() {
       return novel;
     }))!;
     await t.pumpWidget(
-        MuseApp(api: api, versionHistory: MessageVersionHistory(db)));
+        MuseApp(legacyHome: true, api: api, versionHistory: MessageVersionHistory(db)));
     await settle(t);
     await tap(t, find.widgetWithText(NavigationDestination, '作品'));
     await tap(t, find.byKey(Key('novel-$novel')));
@@ -326,7 +326,7 @@ void main() {
     await tap(t, find.byKey(Key('character-$id')));
     expect(t.takeException(), isNull);
     await t.pumpWidget(
-        MuseApp(api: api, versionHistory: MessageVersionHistory(db)));
+        MuseApp(legacyHome: true, api: api, versionHistory: MessageVersionHistory(db)));
     await settle(t);
     final scaffold = t.widget<Scaffold>(find.byType(Scaffold).first);
     expect(scaffold.floatingActionButton, isNull);

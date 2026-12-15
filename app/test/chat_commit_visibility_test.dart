@@ -16,6 +16,7 @@ import 'package:muse_app/application/chat_workspace.dart';
 import 'package:muse_app/core/db/app_database.dart';
 import 'package:muse_app/core/engine.dart';
 import 'package:muse_app/ui/chat/chat_feedback_notice.dart';
+import 'package:muse_app/ui/chat/chat_host.dart';
 import 'package:muse_app/ui/chat/chat_page.dart';
 import 'package:muse_app/ui/chat/chat_reading_view.dart';
 import 'support/session_isolation_fixture.dart';
@@ -86,7 +87,8 @@ void main() {
   }
 
   Finder getLatest() => find.byKey(const Key('chat-jump-latest'));
-  dynamic page(WidgetTester t) => t.state(find.byType(ChatPage));
+  ChatHostState page(WidgetTester t) =>
+      t.state<ChatHostState>(find.byType(ChatHost));
   Future<void> start(WidgetTester t) async {
     w.updateDraft('chat_p2 合成');
     unawaited(w.send());

@@ -12,7 +12,7 @@ import 'package:muse_app/ui/narrative/narrative_text.dart';
 import 'package:muse_app/ui/chat/chat_design.dart';
 import 'package:muse_app/ui/chat/chat_frame_probe.dart';
 import 'package:muse_app/ui/chat/chat_feedback_notice.dart';
-import 'package:muse_app/ui/chat/message_version_bar.dart';
+import '../support/message_version_region.dart';
 import 'package:muse_app/ui/chat/chat_choices_view.dart';
 
 typedef _Parsed = ({String raw, bool streaming, List<NarrativeBlock> blocks});

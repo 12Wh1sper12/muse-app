@@ -182,6 +182,25 @@ bool _entryPushesRecursion(Map<String, dynamic> entry, bool recursive) {
   return recursive && inherits;
 }
 
+/// 独立世界书文件把递归开关写在条目顶层（preventRecursion / excludeRecursion）；
+/// 酒馆角色卡内嵌世界书则写在条目 extensions 里（prevent_recursion /
+/// exclude_recursion）。顶层是布尔值时以顶层为准，否则读 extensions。
+bool _recursionFlag(
+    Map<String, dynamic> entry, String topLevelKey, String extensionKey) {
+  final topLevel = entry[topLevelKey];
+  if (topLevel is bool) return topLevel;
+  final extensions = entry['extensions'];
+  return extensions is Map && extensions[extensionKey] == true;
+}
+
+/// 命中后正文不再拿去触发其它条目。
+bool _preventsRecursion(Map<String, dynamic> entry) =>
+    _recursionFlag(entry, 'preventRecursion', 'prevent_recursion');
+
+/// 不会被递归扫描（其它条目的正文）触发，只能由聊天正文直接命中。
+bool _excludedFromRecursion(Map<String, dynamic> entry) =>
+    _recursionFlag(entry, 'excludeRecursion', 'exclude_recursion');
+
 // ─── Inclusion Groups ─────────────────────────────────────────────────────────
 
 List<Map<String, dynamic>> _filterInclusionGroups(
@@ -411,7 +430,7 @@ List<Map<String, dynamic>> scanWorldbook(
       }
       final newContent = budgetForRound
           .where((e) => _entryPushesRecursion(e, recursive))
-          .where((e) => e['preventRecursion'] != true)
+          .where((e) => !_preventsRecursion(e))
           .map((e) => e['content']?.toString() ?? '')
           .where((c) => c.isNotEmpty)
           .join('\n');
@@ -419,7 +438,7 @@ List<Map<String, dynamic>> scanWorldbook(
       final existingUids = matched.map(_entryUid).toSet();
       final recurseText = '$chatText\n$newContent';
       var newHits = scanOnce(recurseText, existingUids);
-      newHits = newHits.where((e) => e['excludeRecursion'] != true).toList();
+      newHits = newHits.where((e) => !_excludedFromRecursion(e)).toList();
       if (newHits.isEmpty) break;
       matched.addAll(newHits);
     }
@@ -591,7 +610,7 @@ WorldbookExplainResult scanWorldbookExplain(
   if (explainCanRecurse) {
     final newContent = matched
         .where((e) => _entryPushesRecursion(e, recursive))
-        .where((e) => e['preventRecursion'] != true)
+        .where((e) => !_preventsRecursion(e))
         .map((e) => e['content']?.toString() ?? '')
         .where((c) => c.isNotEmpty)
         .join('\n');

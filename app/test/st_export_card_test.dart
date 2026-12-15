@@ -12,7 +12,9 @@ import 'package:muse_app/api.dart';
 import 'package:muse_app/application/greeting_preview.dart';
 import 'package:muse_app/core/card_art.dart';
 import 'package:muse_app/core/cards.dart';
+import 'package:muse_app/core/chat/worldbook_scope.dart';
 import 'package:muse_app/core/engine.dart';
+import 'package:muse_app/core/worldbook.dart';
 
 /// Same shape as a SillyTavern export: top-level V1 copy plus `data`.
 /// The top-level copy is deliberately stale so the test shows which layer won.
@@ -100,6 +102,48 @@ Map<String, dynamic> stExport() => {
         },
       },
     };
+
+/// Card-book entries as SillyTavern exports them: the two recursion switches
+/// sit in each entry's `extensions`, in snake_case, not at the top level.
+///
+/// lighthouse -> keeper -> fog -> harbor is a chain: each content names the
+/// next key. lighthouse has prevent_recursion and fog has exclude_recursion;
+/// with [controls] false both switches are written as false.
+List<Map<String, dynamic>> stBookChain({bool controls = true}) {
+  Map<String, dynamic> entry(int id, String key, String content,
+          {bool prevent = false, bool exclude = false}) =>
+      {
+        'id': id,
+        'keys': [key],
+        'secondary_keys': [],
+        'comment': key,
+        'content': content,
+        'constant': false,
+        'selective': true,
+        'insertion_order': 100,
+        'enabled': true,
+        'position': 'after_char',
+        'use_regex': true,
+        'extensions': {
+          'position': 1,
+          'exclude_recursion': controls && exclude,
+          'prevent_recursion': controls && prevent,
+          'probability': 100,
+          'useProbability': true,
+          'depth': 4,
+          'selectiveLogic': 0,
+        },
+      };
+  return [
+    entry(0, 'lighthouse', 'The keeper lights the lamp.', prevent: true),
+    entry(1, 'keeper', 'The keeper hates fog.'),
+    entry(2, 'fog', 'Fog closes the harbor.', exclude: true),
+    entry(3, 'harbor', 'The harbor master is asleep.'),
+  ];
+}
+
+Set<Object?> _hitIds(List<Map<String, dynamic>> hits) =>
+    {for (final hit in hits) hit['id']};
 
 Uint8List _chunk(String type, List<int> data) {
   final bytes = Uint8List(12 + data.length);
@@ -248,6 +292,109 @@ void main() {
       expect((copy['character_book'] as Map)['entries'], hasLength(2));
       expect(copy['alternate_greetings'], hasLength(2));
       expect(copy['system_prompt'], 'You are Mara. Never speak for {{user}}.');
+    });
+  });
+
+  group('recursion switches inside a card book', () {
+    Set<Object?> scan(List<Map<String, dynamic>> book, String text) =>
+        _hitIds(scanWorldbook(book, text, recursive: true));
+
+    test('prevent_recursion stops the entry content from triggering more', () {
+      expect(scan(stBookChain(controls: false), 'At the lighthouse.'),
+          containsAll([0, 1, 2]));
+      expect(scan(stBookChain(), 'At the lighthouse.'), {0});
+    });
+
+    test('exclude_recursion blocks only hits that come from recursion', () {
+      expect(scan(stBookChain(controls: false), 'Ask the keeper.'),
+          containsAll([1, 2, 3]));
+      expect(scan(stBookChain(), 'Ask the keeper.'), {1});
+      // A direct hit still works, and its own content still recurses.
+      expect(scan(stBookChain(), 'More fog tonight.'), {2, 3});
+    });
+
+    test('a top-level boolean wins over the extensions value', () {
+      final keepGoing = stBookChain()..[0]['preventRecursion'] = false;
+      expect(scan(keepGoing, 'At the lighthouse.'), contains(1));
+      final stop = stBookChain(controls: false)..[0]['preventRecursion'] = true;
+      expect(scan(stop, 'At the lighthouse.'), {0});
+      final reachable = stBookChain()..[2]['excludeRecursion'] = false;
+      expect(scan(reachable, 'Ask the keeper.'), contains(2));
+      // A null top-level value falls back to extensions.
+      final unset = stBookChain()..[0]['preventRecursion'] = null;
+      expect(scan(unset, 'At the lighthouse.'), {0});
+    });
+
+    test('the explain view attributes hits the same way', () {
+      Map<String, dynamic> explainOf(String text, String uid) =>
+          scanWorldbookExplain(stBookChain(), text, recursive: true)
+              .explains
+              .singleWhere((entry) => entry['uid'] == uid);
+      final keeper = explainOf('At the lighthouse.', '1');
+      expect(keeper['hit'], isFalse);
+      expect(keeper['noHitReason'], 'no_keyword');
+      final harbor = explainOf('More fog tonight.', '3');
+      expect(harbor['hit'], isTrue);
+      expect(harbor['hitReason'], 'recursive');
+    });
+
+    group('after importing a SillyTavern card', () {
+      late Directory temp;
+      late ApiClient api;
+
+      setUp(() async {
+        temp = await Directory.systemTemp.createTemp('st_card_book_');
+        api = ApiClient.withCardArtStore(CardArtStore(temp.path));
+      });
+      tearDown(() async => temp.delete(recursive: true));
+
+      Map<String, dynamic> chainCard() {
+        final card = stExport();
+        final data = card['data'] as Map<String, dynamic>;
+        data['character_book'] = {
+          'name': 'North Pier',
+          'recursive_scanning': true,
+          'entries': stBookChain(),
+        };
+        return card;
+      }
+
+      test('the runtime scope of the card honours both switches', () async {
+        final result = await api.importCardFile(
+            utf8.encode(jsonEncode(chainCard())), 'mara.json');
+        final card = await api.getCard(result.id);
+        final book = card['character_book'] as Map;
+        final scope = GenerationWorldbookScope.fromFrozen(
+          sessionId: 's',
+          novelId: null,
+          cards: {'c': card},
+          books: const [],
+          sessionWorldbookIds: const [],
+          characterWorldbookIds: const {'c': []},
+          sessionEmbeddedEntries: const [],
+          characterEmbeddedEntries: {
+            'c': [
+              for (final entry in book['entries'] as List)
+                Map<String, dynamic>.from(entry as Map),
+            ],
+          },
+        );
+        final entries = scope.characterScanEntries('c');
+        // The card book turns recursion on by itself (recursive_scanning).
+        expect(_hitIds(scanWorldbook(entries, 'At the lighthouse.')), {0});
+        expect(_hitIds(scanWorldbook(entries, 'Ask the keeper.')), {1});
+        expect(_hitIds(scanWorldbook(entries, 'More fog tonight.')), {2, 3});
+      });
+
+      test('the managed book made from the card keeps them', () async {
+        await api.importCardFile(
+            utf8.encode(jsonEncode(chainCard())), 'mara.json');
+        final books = await api.listWorldbooks();
+        final managed = books.singleWhere((b) => b['name'] == 'Mara · 内嵌世界书');
+        final entries = await api.getWorldbook(managed['id'].toString());
+        expect(scan(entries, 'At the lighthouse.'), {0});
+        expect(scan(entries, 'Ask the keeper.'), {1});
+      });
     });
   });
 }

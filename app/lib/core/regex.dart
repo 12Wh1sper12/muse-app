@@ -262,6 +262,13 @@ List<Map<String, dynamic>> cardRegexScripts(Map<String, dynamic>? card,
   return out;
 }
 
+/// Whether [card] has a switched-on script that only changes what the chat
+/// shows. Only those need the player persona when a chat loads.
+bool cardHasDisplayRegex(Map<String, dynamic>? card) =>
+    cardRegexScripts(card).any((script) =>
+        script['disabled'] != true &&
+        regexLayersOf(script).contains(RegexLayer.display));
+
 /// 卡里一条正则脚本的摘要，给导入页和详情页显示、开关用。
 class CardRegexScript {
   /// 脚本在卡里的位置：`extensions`（酒馆）或 `top`（顶层旧字段）。

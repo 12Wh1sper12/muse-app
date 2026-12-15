@@ -171,6 +171,32 @@ void main() {
   });
 
   group('scripts in a card', () {
+    test('only a switched-on display script needs the persona', () {
+      expect(cardHasDisplayRegex(null), isFalse);
+      expect(
+          cardHasDisplayRegex({
+            'regex_scripts': [_script('/a/g', 'b')]
+          }),
+          isFalse,
+          reason: 'a saved-layer script');
+      expect(
+          cardHasDisplayRegex({
+            'extensions': {
+              'regex_scripts': [_script('/a/g', 'b', markdownOnly: true)]
+            }
+          }),
+          isTrue);
+      expect(
+          cardHasDisplayRegex({
+            'extensions': {
+              'regex_scripts': [
+                {..._script('/a/g', 'b', markdownOnly: true), 'disabled': true}
+              ]
+            }
+          }),
+          isFalse);
+    });
+
     final card = <String, dynamic>{
       'name': 'Aria',
       'regex_scripts': [
@@ -534,6 +560,36 @@ void main() {
       expect(reply.content, '好感 10');
       expect(chat.displayContent(mine, depth: 0), '好感？',
           reason: 'the script only covers character replies');
+    });
+
+    test("display scripts see the player's name", () async {
+      await api.savePlayerPersona(const PlayerPersona(name: '阿澄'));
+      final card = await api.createCard({
+        'name': 'Aria',
+        'extensions': {
+          'regex_scripts': [
+            _script('/旅人/g', '{{user}}', markdownOnly: true),
+          ],
+        },
+      });
+      final id = card['id'] as String;
+      final sid = (await api.createSession(
+              mode: 'chat', memberIds: [id], name: 'persona chat'))
+          .id;
+      await db.into(db.messages).insert(MessagesCompanion.insert(
+          id: 'p1',
+          sessionId: sid,
+          role: 'assistant',
+          characterId: Value(id),
+          content: const Value('欢迎，旅人。'),
+          storyLineId: const Value('main')));
+      final chat = ChatController(
+          gateway: ApiChatGateway(api), sessionId: sid, memberIds: [id]);
+      addTearDown(chat.dispose);
+      await chat.initialize();
+      final reply = chat.state.messages.single;
+      expect(chat.displayContent(reply, depth: 0), '欢迎，阿澄。');
+      expect(reply.content, '欢迎，旅人。');
     });
 
     testWidgets('detail page lists the scripts and turns one off',

@@ -83,7 +83,12 @@ class ApiChatGateway extends ChatGateway {
         names: names,
         avatars: avatars,
         cards: cards,
-        player: await api.playerPersona());
+        // Only display-only regex scripts use the persona here (for
+        // {{user}} in their replacement). Reading it for every chat delays
+        // each metadata refresh behind a preference read.
+        player: cards.values.any(cardHasDisplayRegex)
+            ? await api.playerPersona()
+            : const PlayerPersona());
   }
 
   @override

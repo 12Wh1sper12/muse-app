@@ -34,7 +34,7 @@ Flutter UI（app/lib/ui/）
 2. **纯展示 UI 基础层（`app/lib/ui/theme/`、`app/lib/ui/components/`）**
    - 严禁导入 `api.dart`、`api/`、`business.dart`、`models.dart`、`application/` 或 `core/`（CI 门禁检查）。
    - 只消费值对象、枚举与回调，承载 V3.1 色彩/字阶/间距/动效 Token 与无边框基础原语。
-   - 新聊天壳的配色与动效在 `muse_shell_tokens.dart`，动效件（淡入上移、折叠、抖动、交叉淡化）与滑动换版本组件只依赖 `package:flutter/widgets.dart`。
+   - 新聊天壳的配色与动效在 `muse_shell_tokens.dart`：`MuseShellPalette.book`（书配色）与 `MuseShellPalette.game`（游戏配色）。动效件（淡入上移、折叠、抖动、交叉淡化）与滑动换版本组件只依赖 `package:flutter/widgets.dart`。
 
 3. **应用编排层（`app/lib/application/`，经 `app/lib/business.dart` 导出）**
    - 承接跨 API 流程、串行保存、取消/中断恢复、工作区变更监听（`WorkspaceQueries`）与页面视图投影。
@@ -48,6 +48,7 @@ Flutter UI（app/lib/ui/）
 - `ChatHost`（`app/lib/ui/chat/chat_host.dart`）持有并负责释放 `ChatWorkspace`，统一处理前后台与路由生命周期、草稿呈现、反馈提示、当前模型、场景摘要、阅读偏好、跟随到底部，以及所有聊天面板和对话框。
 - 旧 `ChatPage` 与新的写作 / 游戏聊天壳只负责布局：经 `builder` 拿到 `ChatHostState` 接线，不各自复制这些逻辑；消息列表必须经 `instrumentReader` 包一层，跟随到底部才能工作。
 - 滑动换版本用 `ChatVersionSwipe`（`ui/chat/chat_version_swipe.dart`），列表项按回复的 group id 加 key。
+- 视觉方向：新聊天壳的界面与交互参考 SillyTavern（酒馆）和 Denova。配色按服务的模式命名（书配色、游戏配色），不用带画面或意象的代号，以免设计往代号的联想上偏。
 
 ## 数据与协议不变量
 

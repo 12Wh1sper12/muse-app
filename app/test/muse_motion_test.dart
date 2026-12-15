@@ -72,7 +72,7 @@ void main() {
       expect(MuseShellMotion.swipe(0), MuseShellMotion.swipe(1));
     });
 
-    testWidgets('palette falls back to night and follows MuseShellTheme',
+    testWidgets('palette falls back to book and follows MuseShellTheme',
         (tester) async {
       late MuseShellPalette seen;
       Widget probe() => Builder(builder: (context) {
@@ -80,13 +80,13 @@ void main() {
             return const SizedBox();
           });
       await tester.pumpWidget(probe());
-      expect(seen, MuseShellPalette.night);
+      expect(seen, MuseShellPalette.book);
       await tester.pumpWidget(
-          MuseShellTheme(palette: MuseShellPalette.harbor, child: probe()));
-      expect(seen, MuseShellPalette.harbor);
-      expect(MuseShellPalette.night.copyWith(), MuseShellPalette.night);
-      expect(MuseShellPalette.night.copyWith(accent: const Color(0xFF000000)),
-          isNot(MuseShellPalette.night));
+          MuseShellTheme(palette: MuseShellPalette.game, child: probe()));
+      expect(seen, MuseShellPalette.game);
+      expect(MuseShellPalette.book.copyWith(), MuseShellPalette.book);
+      expect(MuseShellPalette.book.copyWith(accent: const Color(0xFF000000)),
+          isNot(MuseShellPalette.book));
     });
   });
 

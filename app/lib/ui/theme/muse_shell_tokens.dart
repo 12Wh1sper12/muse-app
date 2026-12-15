@@ -5,9 +5,10 @@ import 'package:flutter/widgets.dart';
 /// Colors for the redesigned chat shells. Kept apart from [MusePaletteTheme]
 /// so the old pages do not change while the new ones are built.
 ///
-/// [night] is the 书页·夜读 reading surface used by 写作 (books); [harbor] is
-/// the 港口群聊 group-chat surface used by 游戏 (副本). Values are a starting
-/// point from the design canvas, not a test contract.
+/// [book] (书配色) is used by 写作 (books); [game] (游戏配色) by 游戏 (副本).
+/// Visual direction for both follows SillyTavern and Denova: name new
+/// palettes by the mode they serve, never by an image or mood. Values are a
+/// starting point, not a test contract.
 @immutable
 class MuseShellPalette {
   /// Page background behind the reader.
@@ -55,8 +56,8 @@ class MuseShellPalette {
     required this.scrim,
   });
 
-  /// 书页·夜读: ink on near-black, warm gold quotes.
-  static const night = MuseShellPalette(
+  /// 书配色: warm off-white text on near-black, gold quotes.
+  static const book = MuseShellPalette(
     canvas: Color(0xFF0D0F13),
     sheet: Color(0xF01A1C22),
     glass: Color(0xDB181A20),
@@ -73,8 +74,8 @@ class MuseShellPalette {
     scrim: Color(0x66000000),
   );
 
-  /// 港口群聊: dusk plum background, amber accent.
-  static const harbor = MuseShellPalette(
+  /// 游戏配色: warm off-white text on plum-black, amber accent.
+  static const game = MuseShellPalette(
     canvas: Color(0xFF120E16),
     sheet: Color(0xF51E1820),
     glass: Color(0xDB140F16),
@@ -91,10 +92,10 @@ class MuseShellPalette {
     scrim: Color(0x59000000),
   );
 
-  /// The palette of the nearest [MuseShellTheme], or [night].
+  /// The palette of the nearest [MuseShellTheme], or [book].
   static MuseShellPalette of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<MuseShellTheme>()?.palette ??
-      night;
+      book;
 
   MuseShellPalette copyWith({
     Color? canvas,

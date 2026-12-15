@@ -1,4 +1,6 @@
-/// NarrativeText：叙事富文本 Widget（原生 Flutter Widgets，不用 WebView、不渲染 HTML）。
+/// NarrativeText：叙事富文本 Widget（原生 Flutter Widgets，不用 WebView）。
+///
+/// 消息里的 HTML 面板画成原生面板卡片（[NarrativePanelCard]），不执行网页。
 ///
 /// P0-b 自 experiments/narrative_text_lab 迁入，并按 2026-10-24 视觉规范细化：
 /// - 颜色优先级与酒馆默认一致：对白 > 语义色 > 正文；
@@ -12,6 +14,7 @@ library;
 import 'package:flutter/material.dart';
 
 import 'package:muse_app/core/chat/narrative_parser.dart';
+import 'narrative_panel.dart';
 import 'narrative_style.dart';
 
 /// 富文本叙事正文。
@@ -119,6 +122,13 @@ class NarrativeText extends StatelessWidget {
           ),
           padding: const EdgeInsets.only(left: 10),
           child: _segmentsText(block.segments, indent: 0),
+        );
+      case BlockKind.panel:
+        return NarrativePanelCard(
+          block: block,
+          style: style,
+          textScaler: textScaler,
+          line: _segmentsText,
         );
       case BlockKind.paragraph:
         if (style.showDialogueBar && _isPureDialogueBlock(block)) {

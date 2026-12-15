@@ -26,6 +26,7 @@
 | 多角色卡 | `MultiCharacterMark`（`core/multi_character.dart`） | 卡片 JSON 的 `extensions.muse.multi_character`（bool）与 `seat` | 一张卡里写了好几个角色（世界卡、旁白卡、群像卡）。导入时按规则初筛并预选，用户可改；拆分留给导演（阶段 6） |
 | 主持 / 普通角色 | `CardSeat.host` / `CardSeat.member` | `extensions.muse.seat` | 多角色卡在副本里的位置：主持负责旁白和配角，普通角色只演自己 |
 | 正则脚本 | `CardRegexScript`（`core/regex.dart`） | 卡片 JSON 的 `extensions.regex_scripts`（旧卡在顶层 `regex_scripts`） | 酒馆的 regex 扩展。三层：改写保存的原文、只改发给模型的内容（`promptOnly`）、只改显示（`markdownOnly`）。导入后默认生效，在角色详情里逐条关掉 |
+| HTML 面板 | `BlockKind.panel`、`PanelNode`（`core/chat/html_panel.dart`） | 不落库，按消息原文现解析 | 消息里卡片要求的状态栏、表格、折叠块，画成原生卡片；不跑脚本 |
 | 玩家设定 | `PlayerPersona`（`core/persona.dart`） | 本机偏好 `pref_player_persona`（不进数据库和备份） | 酒馆的 persona：`{{user}}` 的名字和发给模型的自我介绍。没起名时提示词里叫"玩家"，开场白里叫"你"。设置入口随阶段 4 的新界面接上 |
 
 写作模式不设旁白角色。

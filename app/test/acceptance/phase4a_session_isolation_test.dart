@@ -243,12 +243,6 @@ void main() {
       final b = await card(api, 'B');
       final novel = await api.createNovel(name: 'Novel', data: {});
       final owner = await card(api, 'Novel owner', novelId: novel);
-      final scenario = await api.saveScenario(name: 'Scenario', data: {
-        'version': 1,
-        'cards': [
-          {'name': 'Scenario owner'}
-        ],
-      });
       final book = await api.saveWorldbook(name: 'Mounted', entries: []);
       final basic = await api
           .createSession(mode: 'single', memberIds: [a], worldbookIds: [book]);
@@ -270,7 +264,6 @@ void main() {
           sourceHistoryToken: snapshot.historyToken,
           invitedRevisions: {b: invite.revision},
           historyMode: GroupHistoryMode.continueCurrent);
-      final imported = await api.createSessionFromScenario(scenario);
       final novelChat = await api.createSessionFromNovel(novel,
           opening: GameChatOpening.firstMes('Novel opening'),
           openingCardId: owner);
@@ -291,7 +284,6 @@ void main() {
         (group.id, [a, b]),
         (game.sessionId, [a]),
         (derived.sessionId, derived.memberIds),
-        (imported.sessionId, imported.memberIds),
         (novelChat.sessionId, [owner]),
       ];
       if (!configured) {
@@ -513,7 +505,7 @@ void main() {
           : await source.exportAll();
       final raw = jsonDecode(encoded) as Map;
       expect(package ? raw['packageVersion'] : raw['formatVersion'],
-          package ? 1 : 6);
+          package ? 1 : 7);
       final file = File('${directory.path}/target.sqlite');
       var target = AppDatabase.forTesting(NativeDatabase(file));
       settings.clear();
@@ -620,7 +612,7 @@ void main() {
         expect(
             (await current.customSelect('PRAGMA user_version').getSingle())
                 .read<int>('user_version'),
-            30);
+            31);
         final session = await current.select(current.conversations).getSingle();
         expect((
           session.isolationMode,

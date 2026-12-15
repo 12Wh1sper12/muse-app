@@ -19,6 +19,8 @@
 /// - 对白引号不跨行（与酒馆正则的行内匹配一致）。
 library;
 
+import 'html_panel.dart';
+
 /// 六类引号（对白识别）
 enum QuoteKind {
   /// 直角英文引号 "..."
@@ -43,8 +45,8 @@ enum QuoteKind {
 /// 行内语义
 enum InlineSem { emphasis, strong, code }
 
-/// 块级类型
-enum BlockKind { paragraph, blockquote, codeBlock }
+/// 块级类型；panel 是消息里的 HTML 面板（见 html_panel.dart）。
+enum BlockKind { paragraph, blockquote, codeBlock, panel }
 
 class QuotePair {
   final QuoteKind kind;
@@ -101,6 +103,12 @@ class NarrativeBlock {
 
   /// paragraph：以对白引号开头（对白段，可触发 D2 的左金线 + 悬挂样式）
   final bool dialogueLed;
+
+  /// panel：转好的面板项。
+  final List<PanelNode> panel;
+
+  /// panel：这段 HTML 的原文，"查看源码"用。
+  final String source;
   const NarrativeBlock({
     required this.kind,
     this.segments = const [],
@@ -108,6 +116,8 @@ class NarrativeBlock {
     this.codeLanguage = '',
     this.streamOpen = false,
     this.dialogueLed = false,
+    this.panel = const [],
+    this.source = '',
   });
 }
 
@@ -117,8 +127,20 @@ class NarrativeParseResult {
   const NarrativeParseResult({required this.blocks, required this.raw});
 
   /// 全部可见纯文本（不含语法标记，用于快速校验/无障碍）
-  String get plainText =>
-      blocks.map((b) => b.kind == BlockKind.codeBlock ? b.codeText : b.segments.map((s) => s.text).join()).join('\n');
+  String get plainText => blocks
+      .map((b) => switch (b.kind) {
+            BlockKind.codeBlock => b.codeText,
+            BlockKind.panel => _panelText(b.panel),
+            _ => b.segments.map((s) => s.text).join(),
+          })
+      .join('\n');
+
+  static String _panelText(List<PanelNode> nodes) => nodes
+      .map((n) => switch (n.kind) {
+            PanelNodeKind.details => [n.text, _panelText(n.children)].join('\n'),
+            _ => n.text,
+          })
+      .join('\n');
 }
 
 class NarrativeParseOptions {
@@ -183,6 +205,28 @@ class NarrativeParser {
         ));
         continue;
       }
+      // 卡片常让模型输出的 HTML 面板：整块转成面板；样式和脚本整块丢掉。
+      // 和块写在同一行、块结束之后的正文还给后面的解析。
+      if (startsDroppedBlock(lines[i])) {
+        final span = panelBlockSpan(lines, i);
+        i = _resumeAfter(lines, span.end, span.rest);
+        continue;
+      }
+      if (startsPanelBlock(lines[i])) {
+        final span = panelBlockSpan(lines, i);
+        final last = lines[span.end - 1];
+        final source = [
+          ...lines.sublist(i, span.end - 1),
+          last.substring(0, last.length - span.rest.length),
+        ].join('\n');
+        final panel = parseHtmlPanel(source);
+        if (panel.isNotEmpty) {
+          blocks.add(NarrativeBlock(
+              kind: BlockKind.panel, panel: panel, source: source));
+        }
+        i = _resumeAfter(lines, span.end, span.rest);
+        continue;
+      }
       if (lines[i].trimLeft().startsWith('>')) {
         final buf = <String>[];
         while (i < lines.length && lines[i].trimLeft().startsWith('>')) {
@@ -204,7 +248,9 @@ class NarrativeParser {
       while (i < lines.length &&
           lines[i].trim().isNotEmpty &&
           _Fence.match(lines[i]) == null &&
-          !lines[i].trimLeft().startsWith('>')) {
+          !lines[i].trimLeft().startsWith('>') &&
+          !startsPanelBlock(lines[i]) &&
+          !startsDroppedBlock(lines[i])) {
         buf.add(lines[i]);
         i++;
       }
@@ -213,7 +259,17 @@ class NarrativeParser {
     return NarrativeParseResult(blocks: blocks, raw: raw);
   }
 
-  NarrativeBlock _textBlock(String text, BlockKind kind, NarrativeParseOptions options) {
+  /// Where parsing continues after an HTML block ending at line [end]
+  /// (exclusive). Text after the block on its last line becomes that line.
+  static int _resumeAfter(List<String> lines, int end, String rest) {
+    if (rest.trim().isEmpty) return end;
+    lines[end - 1] = rest;
+    return end - 1;
+  }
+
+  NarrativeBlock _textBlock(String rawText, BlockKind kind, NarrativeParseOptions options) {
+    // 段落里零散的 <br>、<b>、<span> 之类：换行、加粗、斜体保留，其余去掉标签。
+    final text = stripInlineHtml(rawText);
     final segments = parseInline(text, options: options);
     final trimmed = text.trimLeft();
     final dialogueLed =

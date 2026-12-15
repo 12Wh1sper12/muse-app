@@ -11,6 +11,11 @@ import '../chat/chat_page.dart';
 import '../chat/chat_isolation_upgrade.dart';
 import '../chat/muse_chat_app.dart';
 
+/// Builds the page that takes over an opened workspace. The page owns the
+/// workspace from then on: it must flush and dispose it when it leaves, as
+/// [ChatPage] does through [ChatHost].
+typedef ChatPageBuilder = Widget Function({required ChatWorkspace workspace});
+
 /// Opens the existing workspace and transfers ownership to the existing page.
 /// Its leave/flush/dispose sequence remains owned by ChatPage.
 class LibraryNavigation {
@@ -66,8 +71,9 @@ class LibraryNavigation {
     List<String> members, {
     String? novelId,
     String? novelName,
+    ChatPageBuilder? page,
   }) =>
-      _open(context, () async {
+      _open(context, page: page, () async {
         Future<ChatWorkspace> open() =>
             ChatWorkspace.open(api, sessionId, members,
                 versionHistory: versionHistory,
@@ -95,7 +101,7 @@ class LibraryNavigation {
 
   Future<void> _open(
       BuildContext context, Future<ChatWorkspace?> Function() acquire,
-      {bool trackPreview = false}) async {
+      {bool trackPreview = false, ChatPageBuilder? page}) async {
     if (_opening) return;
     _opening = true;
     ChatWorkspace? workspace;
@@ -116,8 +122,8 @@ class LibraryNavigation {
         workspace.addListener(track);
         track();
       }
-      final page = ChatPage(workspace: workspace);
-      final route = MaterialPageRoute<void>(builder: (_) => page);
+      final built = (page ?? ChatPage.new)(workspace: workspace);
+      final route = MaterialPageRoute<void>(builder: (_) => built);
       final popped = Navigator.of(context).push(route);
       transferred = true;
       await popped;

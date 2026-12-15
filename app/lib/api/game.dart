@@ -90,12 +90,22 @@ class GameCardSummary {
   final String description;
   final String? avatarPath;
 
+  /// 卡里存的多角色结论；没写过时为 null，按普通卡处理。
+  final MultiCharacterMark? multiCharacter;
+
+  /// 卡的标签（原样，未去重）。
+  final List<String> tags;
+
   const GameCardSummary({
     required this.id,
     required this.name,
     required this.description,
     required this.avatarPath,
+    this.multiCharacter,
+    this.tags = const [],
   });
+
+  bool get isMultiCharacter => multiCharacter?.multiCharacter == true;
 }
 
 /// 导入预览 + 既有条目（同指纹）呈现所需的只读摘要。
@@ -110,6 +120,15 @@ class GameCardImportView {
   final List<String> needsMappingFields;
   final List<GameArchiveRef> duplicates;
 
+  /// 规则初筛的多角色结果（不调用 AI）。
+  final MultiCharacterDetection multiCharacter;
+
+  /// 文件里已经写好的多角色结论（比如从 Muse 导出的卡）；没有时为 null。
+  final MultiCharacterMark? existingMark;
+
+  /// 卡里带的正则脚本；导入后默认按卡里的开关生效。
+  final List<CardRegexScript> regexScripts;
+
   const GameCardImportView({
     required this.preview,
     required this.name,
@@ -120,9 +139,18 @@ class GameCardImportView {
     required this.savedOnlyFields,
     required this.needsMappingFields,
     required this.duplicates,
+    this.multiCharacter = const MultiCharacterDetection(evidence: []),
+    this.existingMark,
+    this.regexScripts = const [],
   });
 
   bool get hasDuplicates => duplicates.isNotEmpty;
+
+  /// 导入预览的初始结论：文件里写过就用文件的，否则按初筛建议（多角色卡
+  /// 预选主持）；两者都没有时为 null，导入时不写标记。
+  MultiCharacterMark? get suggestedMark =>
+      existingMark ??
+      (multiCharacter.likely ? const MultiCharacterMark.multi() : null);
 }
 
 class GameArchiveRef {
@@ -170,6 +198,12 @@ extension ApiGame on ApiClient {
         name: r.name,
         description: data['description']?.toString() ?? '',
         avatarPath: data['avatar']?.toString(),
+        multiCharacter: readMultiCharacterMark(data),
+        tags: [
+          if (data['tags'] case final List tags)
+            for (final tag in tags)
+              if (tag is String && tag.trim().isNotEmpty) tag.trim(),
+        ],
       ));
     }
     return out;
@@ -233,6 +267,9 @@ extension ApiGame on ApiClient {
       savedOnlyFields: savedOnly,
       needsMappingFields: needsMapping,
       duplicates: duplicates,
+      multiCharacter: detectMultiCharacter(card),
+      existingMark: readMultiCharacterMark(card),
+      regexScripts: describeCardRegexScripts(card),
     );
   }
 
@@ -325,6 +362,12 @@ extension ApiGame on ApiClient {
       final bindings = await currentBindings(_db, memberIds);
       final isolation = _newSessionIsolation(sessionId);
       final firstMessageId = firstReply == null ? null : newId();
+      // 首句和之后的玩家消息一样，保存前按卡里的玩家输入脚本改写。
+      // 创建请求指纹仍记原文，重放比对不受脚本影响。
+      final savedReply = firstReply == null || cardRegexScripts(card).isEmpty
+          ? firstReply
+          : rewriteUserInput(
+              firstReply, {cardId: card}, await persona_store.readPlayerPersona());
       final mounts = <String>[];
       final policy = await WorldbookSourcePolicy.forNewSession(_db,
           bindings: bindings, novelId: null, selections: null, mounts: mounts);
@@ -345,6 +388,8 @@ extension ApiGame on ApiClient {
               'request': jsonDecode(requestJson),
               if (firstMessageId != null)
                 'initial_user_message_id': firstMessageId,
+              if (savedReply != firstReply)
+                'initial_user_message_saved': savedReply,
             })),
           ));
       final historyState = await captureEffectiveHistoryState(
@@ -367,7 +412,7 @@ extension ApiGame on ApiClient {
               id: firstMessageId!,
               sessionId: sessionId,
               role: 'user',
-              content: Value(firstReply),
+              content: Value(savedReply!),
             ));
       }
       await finalizeEffectiveHistoryMutation(
@@ -385,8 +430,11 @@ extension ApiGame on ApiClient {
         final session = await _isolationSession(sid);
         final record = decodeDict(session.creationRecord);
         final operation = record['operation_id'];
-        final content = _storedCreationRequest(
-            session.creationRecord)?['initial_user_message'];
+        final saved = record['initial_user_message_saved'];
+        final content = saved is String
+            ? saved
+            : _storedCreationRequest(
+                session.creationRecord)?['initial_user_message'];
         if (operation is! String ||
             _gameSessionIdFor(operation) != sid ||
             session.mode != 'single' ||
@@ -554,23 +602,6 @@ extension ApiGame on ApiClient {
       return b.sequence.compareTo(a.sequence);
     });
     return out;
-  }
-
-  /// 某角色卡可继续的单聊（最近有效消息优先；无消息新会话按创建时间次之）。
-  Future<GameSessionSummary?> latestGameChatForCard(String cardId) async {
-    final chats = await gameChatsForCard(cardId);
-    return chats.isEmpty ? null : chats.first;
-  }
-
-  /// 该卡的全部历史单聊（“历史对话”菜单用，最近在前）。
-  Future<List<GameSessionSummary>> gameChatsForCard(String cardId) async {
-    final sessions = await listGameSessions();
-    return sessions
-        .where((s) =>
-            s.mode == 'single' &&
-            s.memberIds.length == 1 &&
-            s.memberIds.first == cardId)
-        .toList();
   }
 
   Future<Map<String, String>> _novelNameMap() async {

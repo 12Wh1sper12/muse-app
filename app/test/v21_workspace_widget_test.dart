@@ -66,7 +66,7 @@ void main() {
       return (standalone.id, work.id);
     }))!;
     await tester.pumpWidget(
-        MuseApp(api: api, versionHistory: MessageVersionHistory(db)));
+        MuseApp(legacyHome: true, api: api, versionHistory: MessageVersionHistory(db)));
     await settle(tester);
     Finder entry(String id) => find.byKey(ValueKey('workspace-session-$id'));
     await tap(tester, find.text('作品存档'));
@@ -105,7 +105,7 @@ void main() {
           },
         })))!;
     await tester.pumpWidget(
-        MuseApp(api: api, versionHistory: MessageVersionHistory(db)));
+        MuseApp(legacyHome: true, api: api, versionHistory: MessageVersionHistory(db)));
     await settle(tester);
     await tap(tester, find.widgetWithText(NavigationDestination, '资料库'));
     await tap(tester, find.byKey(ValueKey('character-${card['id']}')));
@@ -155,7 +155,7 @@ void main() {
       return session.id;
     }))!;
     await tester.pumpWidget(
-        MuseApp(api: api, versionHistory: MessageVersionHistory(db)));
+        MuseApp(legacyHome: true, api: api, versionHistory: MessageVersionHistory(db)));
     await settle(tester);
     await tap(tester, find.byKey(ValueKey('workspace-session-$id')));
     expect(find.byKey(const Key('chat-prose-v21-user')), findsOneWidget);

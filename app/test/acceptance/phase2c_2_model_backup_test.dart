@@ -188,7 +188,7 @@ void main() {
 
     final json = await sourceApi.exportAll();
     final frozen = jsonDecode(json) as Map<String, dynamic>;
-    expect((frozen['physicalSchemaVersion'], frozen['formatVersion']), (30, 6));
+    expect((frozen['physicalSchemaVersion'], frozen['formatVersion']), (31, 7));
     expect(events(frozen), hasLength(3));
     await targetApi.importAll(jsonEncode(v27(json, 4)));
     expect(events(jsonDecode(await targetApi.exportAll())), events(frozen));

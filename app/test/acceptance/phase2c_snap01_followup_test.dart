@@ -670,8 +670,8 @@ void main() {
       jsonDecode(json)['formatVersion'],
       jsonDecode(json)['physicalSchemaVersion']
     ), (
-      6,
-      30
+      7,
+      31
     ));
     for (final pair in [('json', json), ('portable', package)]) {
       final target = AppDatabase.forTesting(

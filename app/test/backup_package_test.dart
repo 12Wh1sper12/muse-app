@@ -1028,7 +1028,7 @@ void main() {
     ('old digest', 'expected 2, actual 1'),
     ('missing digest', 'missing v27 effectiveHistoryDigestVersion'),
     ('invalid digest version', 'invalid v27 effectiveHistoryDigestVersion'),
-    ('missing manifest', 'incomplete v30 backup declaration'),
+    ('missing manifest', 'incomplete v31 backup declaration'),
     ('missing scope', 'missing effective history scope'),
     ('mismatched digest', 'effective history identity mismatch'),
   ]) {
@@ -1117,7 +1117,7 @@ void main() {
     final preview = await BackupTransfer(targetApi).preview(text);
     await expectTargetUnchanged(before);
     expect(preview.packageVersion, 1);
-    expect(preview.formatVersion, 6);
+    expect(preview.formatVersion, 7);
     expect(preview.resourceCount, 5);
     expect(preview.resourceBytes, greaterThan(0));
     expect(preview.tableRowCounts, isNotEmpty);
@@ -1151,7 +1151,7 @@ void main() {
     expect((await target.select(target.conversations).get()).map((c) => c.id),
         isNot(contains('broken-target')));
     expect(await targetApi.listCards(), isNotEmpty);
-    expect(jsonDecode(await targetApi.exportAll())['formatVersion'], 6);
+    expect(jsonDecode(await targetApi.exportAll())['formatVersion'], 7);
   });
 
   test('empty library import keeps the package row identity', () async {

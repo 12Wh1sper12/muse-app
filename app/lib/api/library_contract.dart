@@ -8,14 +8,32 @@ final class WorkspaceDataChange {
   });
 }
 
+/// 作品类型（schema v31，`scenarios.kind`）。两类共用同一套结构——私有角色、
+/// 世界书、对话——只决定界面外壳和可用功能。术语见 docs/GLOSSARY.md。
+enum NovelKind {
+  /// 副本：角色扮演（游戏模式）。
+  game,
+
+  /// 书：写作（写作模式），另有章节手稿和写作助手。
+  book;
+
+  static NovelKind parse(Object? value) => switch (value) {
+        'game' => NovelKind.game,
+        'book' => NovelKind.book,
+        _ => throw FormatException('unknown novel kind: $value'),
+      };
+}
+
 class NovelSummary {
   final String id, name, description, mode, speakerStrategy;
+  final NovelKind kind;
   final String? cover, recentChapter;
   final int conversationCount, cardCount, worldbookCount;
   final DateTime updatedAt;
 
   const NovelSummary({
     required this.id,
+    this.kind = NovelKind.book,
     required this.name,
     required this.description,
     required this.cover,
@@ -32,6 +50,7 @@ class NovelSummary {
         id: row['id'] as String,
         name: row['name'] as String,
         description: row['description'] as String? ?? '',
+        kind: NovelKind.parse(row['kind']),
         cover: row['cover'] as String?,
         mode: row['mode']?.toString() ?? 'single',
         speakerStrategy: row['speakerStrategy']?.toString() ?? 'manual',
@@ -41,6 +60,24 @@ class NovelSummary {
         recentChapter: row['recent_chapter'] as String?,
         updatedAt: DateTime.parse(row['updated_at'] as String),
       );
+}
+
+/// 作品内的一个私有角色。从角色库加入的角色是按某个修订复制的独立副本，
+/// 之后两边各改各的；[sourceCardId] 记着它从哪张库卡来，作品内新建的为空。
+class NovelMember {
+  final String id, name;
+  final String? avatar, revisionId, sourceCardId, sourceRevisionId;
+
+  const NovelMember({
+    required this.id,
+    required this.name,
+    required this.avatar,
+    required this.revisionId,
+    required this.sourceCardId,
+    required this.sourceRevisionId,
+  });
+
+  bool get copiedFromLibrary => sourceCardId != null;
 }
 
 class NovelChapterListItem {

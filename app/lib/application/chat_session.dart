@@ -5,6 +5,9 @@ import 'observable.dart';
 import '../api/chat_contract.dart';
 import '../models.dart';
 import '../core/util.dart' show newId;
+import '../core/persona.dart';
+import '../core/prompt.dart' show promptMacroContext;
+import '../core/regex.dart';
 import '../core/chat/message_version_history.dart';
 import '../core/chat/chat_recovery_identity.dart';
 
@@ -219,6 +222,8 @@ class ChatController extends ObservableState {
   final _names = <String, String>{};
   final _avatars = <String, String>{};
   Map<String, Map<String, dynamic>> _cards = {};
+  PlayerPersona _player = const PlayerPersona();
+  final _display = <(String, String, int), String>{};
   Map<String, String> _memberRevisions = {};
   final _groups = <String, ({int count, int index})>{};
   Map<String, MessageCompletion> _completions = {};
@@ -397,6 +402,42 @@ class ChatController extends ObservableState {
 
   bool _ownsLoad(int epoch) => !_disposed && epoch == _loadEpoch;
 
+  /// 界面上显示的正文：按卡里只改显示（markdownOnly）的正则脚本处理，
+  /// 保存的原文不变，复制和编辑仍用原文。
+  ///
+  /// 角色的话用这位角色卡的脚本；玩家的话按成员顺序用每张卡的脚本，同一条
+  /// 脚本只运行一次。[depth] 是离最新一条消息的距离（0 为最新）。
+  String displayContent(ChatMessage message, {required int depth}) {
+    final content = message.content;
+    if (content.isEmpty || message.variant != null || _cards.isEmpty) {
+      return content;
+    }
+    final owner = message.isUser ? '' : (message.characterId ?? '');
+    if (!message.isUser && !_cards.containsKey(owner)) return content;
+    final key = (owner, content, depth);
+    final cached = _display[key];
+    if (cached != null) return cached;
+    if (_display.length > 400) _display.clear();
+    var out = content;
+    final seen = <String>{};
+    for (final entry in _cards.entries) {
+      if (!message.isUser && entry.key != owner) continue;
+      final scripts = [
+        for (final script in cardRegexScripts(entry.value))
+          if (regexLayersOf(script).contains(RegexLayer.display) &&
+              seen.add(script.toString()))
+            script,
+      ];
+      if (scripts.isEmpty) continue;
+      out = applyRegexScripts(out, scripts,
+          placement: message.isUser ? 'user_input' : 'ai_output',
+          layers: const {RegexLayer.display},
+          depth: depth,
+          macros: promptMacroContext(entry.value, _player));
+    }
+    return _display[key] = out;
+  }
+
   void _applyMetadata(ChatMetadata metadata) {
     if (metadata.memberIds.isEmpty ||
         metadata.memberIds.any((id) => !metadata.cards.containsKey(id))) {
@@ -413,6 +454,8 @@ class ChatController extends ObservableState {
     _names.addAll(metadata.names);
     _avatars.addAll(metadata.avatars);
     _cards = {for (final id in _memberIds) id: metadata.cards[id]!};
+    _player = metadata.player;
+    _display.clear();
     _memberRevisions = Map.unmodifiable(metadata.memberRevisions);
     if (!_memberIds.contains(_speaker)) _speaker = null;
     final retry = _pendingRetry;
@@ -592,6 +635,7 @@ class ChatController extends ObservableState {
           String? target,
           bool skipUserSave = false,
           bool resumePartial = false,
+          bool extendMessage = false,
           bool userAlreadySaved = false,
           String? savedUserMessageId}) =>
       ChatTurnRequest(
@@ -610,6 +654,7 @@ class ChatController extends ObservableState {
         userAlreadySaved: userAlreadySaved,
         savedUserMessageId: savedUserMessageId,
         resumePartial: resumePartial,
+        extendMessage: extendMessage,
       );
 
   Future<void> choose(Map<String, String> choice) async {
@@ -684,8 +729,13 @@ class ChatController extends ObservableState {
   Future<void> resumePartialReply(ChatMessage message) =>
       _generateVersion(message, resumePartial: true);
 
+  /// 继续写：让同一个角色接着最后一条 AI 消息往下写。结果是这条消息的新版本
+  /// （原文 + 续写），可以滑回原版。
+  Future<void> continueMessage(ChatMessage message) =>
+      _generateVersion(message, extendMessage: true);
+
   Future<void> _generateVersion(ChatMessage message,
-      {bool resumePartial = false}) async {
+      {bool resumePartial = false, bool extendMessage = false}) async {
     if (_disposed || !state.canSend || message.messageId == null) return;
     if (!state.isVersionTarget(message)) {
       _feedback = const ChatFeedback('历史版本仅供查看或复制；后续剧情已依赖这条消息。');
@@ -712,10 +762,11 @@ class ChatController extends ObservableState {
       await endInteraction();
     }
     if (!verified) return;
-    await _run(_request(resumePartial ? '[CONTINUED]' : '',
+    await _run(_request(resumePartial || extendMessage ? '[CONTINUED]' : '',
         speaker: message.characterId,
         target: message.messageId,
         resumePartial: resumePartial,
+        extendMessage: extendMessage,
         skipUserSave: true));
   }
 
@@ -1068,6 +1119,7 @@ class ChatController extends ObservableState {
       modelRetryRunId:
           cancelled || result.modelOperationId == null ? null : result.runId,
       resumePartial: request.resumePartial,
+      extendMessage: request.extendMessage,
       directorOperationId: result.strict
           ? null
           : result.directorOperationId ?? request.directorOperationId,
@@ -1130,7 +1182,8 @@ class ChatController extends ObservableState {
               directorRetry: retryRequest.directorRetry,
               modelOperationId: retryRequest.modelOperationId,
               modelRetryRunId: retryRequest.modelRetryRunId,
-              resumePartial: retryRequest.resumePartial),
+              resumePartial: retryRequest.resumePartial,
+              extendMessage: retryRequest.extendMessage),
           recoverAt: recovery,
           manualContinuation: manualContinuation);
     };

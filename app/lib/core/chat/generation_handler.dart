@@ -60,6 +60,9 @@ import '../turn_commit_buffer.dart';
 import '../turn_repository.dart';
 import '../turn_working_copy.dart';
 import '../prompt.dart';
+import '../persona.dart';
+import '../regex.dart';
+import '../services/persona_store.dart';
 
 export 'character_turn.dart'
     show
@@ -132,6 +135,8 @@ Future<List<SpeakerResult>> handleUser(
   Embedder? embedder,
   String defaultProvider = 'mock',
   String? replyToMessageId,
+  // 继续写：接着 replyToMessageId 这条消息往下写，存成它的新版本。
+  bool extendMessage = false,
   String? directorOperationId,
   bool directorRetry = false,
   bool skipUserSave = false,
@@ -191,6 +196,10 @@ Future<List<SpeakerResult>> handleUser(
       }
       cards = resolved;
     }
+    // 改写层：玩家消息保存前按角色卡里的玩家输入脚本改原文。
+    if (!skipUserSave && !userAlreadySaved) {
+      content = rewriteUserInput(content, cards, await readPlayerPersona());
+    }
     if (turnCoordinator == null) {
       return await _handleUserLegacy(
         db,
@@ -203,6 +212,7 @@ Future<List<SpeakerResult>> handleUser(
         embedder: embedder,
         defaultProvider: defaultProvider,
         replyToMessageId: replyToMessageId,
+        extendMessage: extendMessage,
         directorOperationId: directorOperationId,
         directorRetry: directorRetry,
         skipUserSave: skipUserSave,
@@ -340,6 +350,7 @@ Future<List<SpeakerResult>> handleUser(
             embedder: embedder,
             defaultProvider: defaultProvider,
             replyToMessageId: replyToMessageId,
+            extendMessage: extendMessage,
             directorOperationId: directorOperationId,
             directorRetry: directorRetry,
             skipUserSave: skipUserSave,
@@ -514,6 +525,7 @@ Future<List<SpeakerResult>> _handleUserLegacy(
   String? directorOperationId,
   bool directorRetry = false,
   String? replyToMessageId, // 重新生成：复用该消息的 group_id 生成新版本
+  bool extendMessage = false, // 继续写：接着目标消息往下写，存成它的新版本
   bool skipUserSave = false, // 重新生成时不重复存用户消息
   bool userAlreadySaved = false, // 开场事务已存首句，仍按普通玩家回合处理
   String? savedUserMessageId,
@@ -704,7 +716,8 @@ Future<List<SpeakerResult>> _handleUserLegacy(
       modelAnchor =
           effective.where((row) => row.id == replyToMessageId).singleOrNull;
       if (modelAnchor == null) throw strictModelSnapshotConflict;
-      if (strictModels.resumePartial && effective.last.id != modelAnchor.id) {
+      if ((strictModels.resumePartial || extendMessage) &&
+          effective.last.id != modelAnchor.id) {
         throw strictModelPartialUnverified;
       }
     } else if (userAlreadySaved) {
@@ -733,6 +746,7 @@ Future<List<SpeakerResult>> _handleUserLegacy(
         'user_already_saved': userAlreadySaved,
         'reply_to_message_id': replyToMessageId,
         'resume_partial': strictModels.resumePartial,
+        if (extendMessage) 'extend_message': true,
         'speaker_strategy': ctx.speakerStrategy,
         'auto_continue': ctx.autoContinue,
         'rotation_index': ctx.rotationIndex,
@@ -748,6 +762,8 @@ Future<List<SpeakerResult>> _handleUserLegacy(
         turnSnapshotDigest({'operation': logicalOperationId}).substring(0, 8),
         radix: 16));
   }
+  // 玩家设定一轮读一次，本轮每个发言角色用同一份。
+  final player = await readPlayerPersona();
   final selectedSpeakers = {
     for (final owner in plan.speakers)
       owner: (
@@ -844,6 +860,19 @@ Future<List<SpeakerResult>> _handleUserLegacy(
   // Freeze the message IDs that agent tools may read.  The text projection
   // above intentionally drops IDs, so retain this separate capability set.
   final agentHistoryIds = hist.map((m) => m.id).toSet();
+  // 继续写：目标必须是当前最后一条 AI 消息，续写接在它的原文后面。
+  String? extendPrefix;
+  if (extendMessage) {
+    final target = hist.lastOrNull;
+    if (replyToMessageId == null ||
+        target == null ||
+        target.id != replyToMessageId ||
+        target.role != 'assistant') {
+      throw const TurnRepositoryScopeException(
+          'continue target is not the latest reply');
+    }
+    extendPrefix = target.content;
+  }
   // The coordinator defers the user row until commit, so mirror it in the
   // in-memory prompt history while generation is running.  The legacy path
   // already queried the just-inserted row and must not append it twice.
@@ -1504,8 +1533,9 @@ Future<List<SpeakerResult>> _handleUserLegacy(
         frozenModel: preparedModels?.speakers[sp],
         modelSnapshotDigest: modelSnapshotDigest,
         modelOrigin: preparedModels?.origin,
-        resumePartialText:
-            strictModels?.resumePartial == true ? modelAnchor?.content : null,
+        resumePartialText: strictModels?.resumePartial == true
+            ? modelAnchor?.content
+            : extendPrefix,
         revalidateFrozenSources: preparedModels == null
             ? null
             : () => preparedModels!.revalidateSources(turnSnapshotDb),
@@ -1543,6 +1573,7 @@ Future<List<SpeakerResult>> _handleUserLegacy(
         directorVisiblePrompt: directorBatch?.publicPrompt,
         cardRevisionId: bindings[sp],
         card: card,
+        player: player,
         ctx: ctx,
         defaultProvider: defaultProvider,
         chatText: chatText,
@@ -2316,4 +2347,24 @@ void _rememberTruncator(String sessionId, int contextWindow) {
     _truncators.remove(_truncators.keys.first);
   }
   _truncators[sessionId] = ContextTruncate(maxContextTokens: contextWindow);
+}
+
+/// 改写层的玩家输入脚本：按成员顺序运行每张卡的脚本，宏按脚本所在的卡展开；
+/// 几张卡带了同一条脚本时只运行一次。markdownOnly / promptOnly 的脚本不在这里。
+String rewriteUserInput(String content,
+    Map<String, Map<String, dynamic>> cards, PlayerPersona player) {
+  var out = content;
+  final seen = <String>{};
+  for (final card in cards.values) {
+    final scripts = [
+      for (final script in cardRegexScripts(card))
+        if (seen.add(jsonEncode(script))) script,
+    ];
+    if (scripts.isEmpty) continue;
+    out = applyRegexScripts(out, scripts,
+        placement: 'user_input',
+        layers: const {RegexLayer.saved},
+        macros: promptMacroContext(card, player));
+  }
+  return out;
 }

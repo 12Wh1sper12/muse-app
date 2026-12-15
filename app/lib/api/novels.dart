@@ -1,50 +1,11 @@
-// ApiClient 小说 + 旧剧本包领域（两者共享 scenarios 表，语义不同，故同文件）：
-//   - 旧剧本包（version=1）：cards/worldbooks 内嵌副本，会话克隆独立
-//   - 新小说（version=2）：角色卡/世界书通过 novelId 私有化，会话共享而非克隆
+// ApiClient 小说（作品）领域。scenarios 表里 data.version=1 的行是早期剧本包，
+// 作品相关接口都会跳过这些行；剧本包的导入/导出/建会话接口已移除。
+// 新小说（version=2）：角色卡/世界书通过 novelId 私有化，会话共享而非克隆。
 part of '../api.dart';
 
 extension ApiNovels on ApiClient {
-  // ─── 剧本包（Scenario）──────────────────────────────────────────────────────
-
-  /// 列出所有剧本包（仅元信息，不拉 data）。
-  Future<List<Map<String, dynamic>>> listScenarios() async {
-    final rows = await _db.select(_db.scenarios).get();
-    return rows.where((r) {
-      final data = jsonDecode(r.data) as Map<String, dynamic>;
-      return data['version'] != 2;
-    }).map((r) {
-      final data = jsonDecode(r.data) as Map<String, dynamic>;
-      final cards = (data['cards'] as List?) ?? [];
-      final wbs = (data['worldbooks'] as List?) ?? [];
-      return {
-        'id': r.id,
-        'name': r.name,
-        'description': r.description,
-        'card_count': cards.length,
-        'worldbook_count': wbs.length,
-        'mode': data['mode'] ?? 'single',
-      };
-    }).toList();
-  }
-
-  /// 获取剧本包完整内容。
-  Future<Map<String, dynamic>?> getScenario(String id) async {
-    final row = await (_db.select(_db.scenarios)..where((t) => t.id.equals(id)))
-        .getSingleOrNull();
-    if (row == null) return null;
-    final data = jsonDecode(row.data) as Map<String, dynamic>;
-    if (data['version'] == 2) return null;
-    return {
-      'id': row.id,
-      'name': row.name,
-      'description': row.description,
-      'data': data,
-      'created_at': row.createdAt.toIso8601String(),
-    };
-  }
-
-  /// 保存剧本包（新建或更新）。返回 id。
-  /// [data] 完整剧本包 JSON（含 cards/worldbooks/gameEngineConfig 等）。
+  /// 写入一行 scenarios（新建或覆盖），返回 id。新建作品请用 [createNovel]；
+  /// 这里只保留给需要构造原始行（例如早期剧本包 version=1）的调用方。
   Future<String> saveScenario({
     String? id,
     required String name,
@@ -62,181 +23,6 @@ extension ApiNovels on ApiClient {
           mode: InsertMode.insertOrReplace,
         );
     return sid;
-  }
-
-  /// 删除剧本包。
-  Future<void> deleteScenario(String id) async {
-    // Shared table: a stale/wrong library id must never delete a novel.
-    if (await getScenario(id) == null) return;
-    await (_db.delete(_db.scenarios)..where((t) => t.id.equals(id))).go();
-  }
-
-  /// 从会话采集生成剧本包 data。
-  /// 抓取会话的卡（含 character_book）、挂载的世界书、导演配置等。
-  Future<Map<String, dynamic>> collectScenarioFromSession(String sid) async {
-    final row = await (_db.select(_db.conversations)
-          ..where((t) => t.id.equals(sid)))
-        .getSingleOrNull();
-    if (row == null) return {};
-
-    // 拉取所有成员卡的完整 JSON
-    final memberIds = decodeStrList(row.memberIds);
-    final cards = <Map<String, dynamic>>[];
-    for (final cid in memberIds) {
-      final card = await getCard(cid);
-      if (card.isNotEmpty) cards.add(card);
-    }
-
-    // 拉取挂载的独立世界书
-    final wbIds = decodeStrList(row.worldbookIds);
-    final worldbooks = <Map<String, dynamic>>[];
-    for (final wid in wbIds) {
-      final entries = await getWorldbook(wid);
-      final wbRow = await (_db.select(_db.worldbooks)
-            ..where((t) => t.id.equals(wid)))
-          .getSingleOrNull();
-      if (wbRow != null) {
-        worldbooks.add({
-          'id': wbRow.id,
-          'name': wbRow.name,
-          'description': wbRow.description,
-          'entries': entries,
-          'load_mode': wbRow.loadMode,
-        });
-      }
-    }
-
-    // 会话级内嵌世界书
-    final sessionWb = decodeList(row.worldbook);
-
-    // 游戏引擎配置（导演/事件包/Actor State 等）
-    // v11：导出生效配置的纯用户部分（小说级 + 会话覆盖合并后剥运行时），
-    // 包内不携带 runtime / actor_state（剧本包是配置包，非状态包）。
-    final gameEngineConfig = await loadEffectiveUserConfig(_db, row);
-
-    return {
-      'version': 1,
-      'mode': row.mode,
-      'speakerStrategy': row.speakerStrategy,
-      'autoContinue': row.autoContinue,
-      'cards': cards,
-      'worldbooks': worldbooks,
-      'sessionWorldbook': sessionWb,
-      'gameEngineConfig': gameEngineConfig,
-    };
-  }
-
-  /// 从剧本包创建新会话：克隆卡/世界书/导演配置到新会话。
-  /// 返回新建会话的 (id, memberIds, mode)。
-  Future<({String sessionId, List<String> memberIds, String mode})>
-      createSessionFromScenario(String scenarioId) async {
-    final scenario = await getScenario(scenarioId);
-    if (scenario == null) {
-      throw Exception('剧本包不存在');
-    }
-    final data = scenario['data'] as Map<String, dynamic>;
-
-    // A failed final config write must not leave clones or a half-created
-    // session behind. All operations below write only to this database.
-    return _db.transaction(() async {
-      // 克隆角色卡（生成新 ID，避免污染原卡）
-      final cards = (data['cards'] as List?) ?? [];
-      final newMemberIds = <String>[];
-      for (final raw in cards) {
-        if (raw is! Map<String, dynamic>) continue;
-        final card = Map<String, dynamic>.from(raw);
-        card.remove('id'); // 让 createCard 生成新 ID
-        final created = await createCard(card);
-        newMemberIds.add(created['id'] as String);
-      }
-
-      // 克隆世界书（生成新 ID，挂载到会话）
-      final wbs = (data['worldbooks'] as List?) ?? [];
-      final newWbIds = <String>[];
-      for (final raw in wbs) {
-        if (raw is! Map<String, dynamic>) continue;
-        final entries = (raw['entries'] as List?)
-                ?.map((e) => e is Map
-                    ? Map<String, dynamic>.from(e)
-                    : <String, dynamic>{})
-                .toList() ??
-            [];
-        final newWbId = await saveWorldbook(
-          name: raw['name']?.toString() ?? '克隆世界书',
-          description: raw['description']?.toString() ?? '',
-          entries: entries,
-          loadMode:
-              raw['load_mode']?.toString() == 'resident' ? 'resident' : 'auto',
-        );
-        newWbIds.add(newWbId);
-      }
-
-      // 会话级内嵌世界书
-      final sessionWb = (data['sessionWorldbook'] as List?)
-              ?.map((e) =>
-                  e is Map ? Map<String, dynamic>.from(e) : <String, dynamic>{})
-              .toList() ??
-          [];
-
-      final mode = data['mode']?.toString() ?? 'single';
-      final conv = await _createSession(
-        mode: mode,
-        memberIds: newMemberIds,
-        speakerStrategy: data['speakerStrategy']?.toString() ?? 'manual',
-        autoContinue: data['autoContinue'] == true,
-        worldbook: sessionWb,
-        worldbookIds: newWbIds,
-        name: scenario['name']?.toString() ?? '',
-        finish: (sid) async {
-          // v11: scenario config is a full override, with empty runtime.
-          final config = data['gameEngineConfig'];
-          if (config is! Map<String, dynamic> || config.isEmpty) return;
-          await (_db.update(_db.conversations)..where((t) => t.id.equals(sid)))
-              .write(ConversationsCompanion(
-                  gameEngineConfig: Value(encodeGameEngineColumn({
-            'config_overrides': normalizeGameEngineConfig(config),
-            'runtime': <String, dynamic>{},
-          }))));
-        },
-      );
-
-      return (
-        sessionId: conv.id,
-        memberIds: newMemberIds,
-        mode: mode,
-      );
-    });
-  }
-
-  /// 从文件导入剧本包 JSON。
-  /// 格式：{name, description?, data: {...}} 或直接 {...剧本包 data}。
-  /// 返回新剧本包 id。
-  Future<String> importScenarioFile(List<int> bytes, String fileName) async {
-    final decoded = jsonDecode(utf8.decode(bytes));
-    if (decoded is! Map<String, dynamic>) {
-      throw Exception('未识别为剧本包 JSON');
-    }
-    String name;
-    String description = '';
-    Map<String, dynamic> data;
-    if (decoded.containsKey('data') &&
-        decoded['data'] is Map<String, dynamic>) {
-      // 标准格式：{name, description, data}
-      name = decoded['name']?.toString() ??
-          (fileName.endsWith('.json')
-              ? fileName.substring(0, fileName.length - 5)
-              : fileName);
-      description = decoded['description']?.toString() ?? '';
-      data = decoded['data'] as Map<String, dynamic>;
-    } else {
-      // 裸 data 格式：直接是剧本包 data
-      data = decoded;
-      name = data['name']?.toString() ??
-          (fileName.endsWith('.json')
-              ? fileName.substring(0, fileName.length - 5)
-              : fileName);
-    }
-    return saveScenario(name: name, description: description, data: data);
   }
 
   // ─── 小说（Novel）──────────────────────────────────────────────────────────
@@ -330,6 +116,7 @@ extension ApiNovels on ApiClient {
         'id': r.id,
         'name': r.name,
         'description': r.description,
+        'kind': r.kind,
         'cover': r.cover,
         'mode': data['mode'] ?? 'single',
         'speakerStrategy': data['speakerStrategy']?.toString() ?? 'manual',
@@ -343,8 +130,35 @@ extension ApiNovels on ApiClient {
     return result;
   });
 
-  Future<List<NovelSummary>> listNovelSummaries() async =>
-      (await listNovels()).map(NovelSummary.fromRow).toList();
+  /// 作品列表的强类型视图；给出 [kind] 时只列副本或只列书。
+  Future<List<NovelSummary>> listNovelSummaries({NovelKind? kind}) async => [
+        for (final summary in (await listNovels()).map(NovelSummary.fromRow))
+          if (kind == null || summary.kind == kind) summary,
+      ];
+
+  /// 作品内的私有角色（强类型）。顺序与 [writingCharacters] 一致。
+  Future<List<NovelMember>> listNovelMembers(String novelId) async => [
+        for (final row in await writingCharacters(novelId))
+          NovelMember(
+            id: row['id'] as String,
+            name: row['name'] as String,
+            avatar: (row['data'] as Map)['avatar']?.toString(),
+            revisionId: row['revision_id'] as String?,
+            sourceCardId: row['source_card_id'] as String?,
+            sourceRevisionId: row['source_revision_id'] as String?,
+          ),
+      ];
+
+  /// 作品下的对话（一条故事线 = 一个对话），带最后一条消息摘要，供列表页
+  /// 使用；只要会话行本身时用 [listNovelSessions]。顺序与 [listGameSessions]
+  /// 相同。
+  Future<List<GameSessionSummary>> listNovelConversations(String novelId) async {
+    await _assertWritingNovel(novelId);
+    return [
+      for (final session in await listGameSessions())
+        if (session.sourceNovelId == novelId) session,
+    ];
+  }
 
   /// 获取小说完整信息（含 data 配置 + 统计）。
   Future<Map<String, dynamic>?> getNovel(String id) async {
@@ -363,6 +177,7 @@ extension ApiNovels on ApiClient {
       'id': row.id,
       'name': row.name,
       'description': row.description,
+      'kind': row.kind,
       'cover': row.cover,
       'data': data,
       'cards': cards.map((c) => {'id': c.id, 'name': c.name}).toList(),
@@ -385,13 +200,14 @@ extension ApiNovels on ApiClient {
     };
   }
 
-  /// 创建小说（持久容器）。
+  /// 创建小说（持久容器）。[kind] 建好后不再改变：副本或书。
   /// [data] 配置 JSON，包含 mode/speakerStrategy/gameEngineConfig 等。
   Future<String> createNovel({
     required String name,
     String description = '',
     String? cover,
     required Map<String, dynamic> data,
+    NovelKind kind = NovelKind.book,
   }) async {
     final id = newId();
     await _db.into(_db.scenarios).insert(ScenariosCompanion.insert(
@@ -403,8 +219,44 @@ extension ApiNovels on ApiClient {
             'version': 2,
             ...data,
           })),
+          kind: Value(kind.name),
         ));
     return id;
+  }
+
+  /// 新建副本或书，并把所选角色库卡按当前修订复制进去，一个事务完成：
+  /// 任何一张卡不可用都整体回滚，不留半个作品。返回作品 id 和按
+  /// [sourceCardIds] 顺序排列的私有角色 id。之后建对话用
+  /// [createSessionFromNovel]。
+  Future<({String novelId, List<String> memberIds})> createNovelFromLibrary({
+    required NovelKind kind,
+    required String name,
+    String description = '',
+    required List<String> sourceCardIds,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) throw const FormatException('作品名称不能为空');
+    if (sourceCardIds.isEmpty) throw const FormatException('至少选择一个角色');
+    if (sourceCardIds.toSet().length != sourceCardIds.length) {
+      throw const FormatException('同一个角色只能加入一次');
+    }
+    return _db.transaction(() async {
+      final novelId = await createNovel(
+          name: trimmed, description: description, data: {}, kind: kind);
+      final memberIds = <String>[];
+      for (final sourceCardId in sourceCardIds) {
+        final source = await (_db.select(_db.characterCards)
+              ..where((t) => t.id.equals(sourceCardId) & t.novelId.isNull()))
+            .getSingleOrNull();
+        final revisionId = source?.currentRevisionId;
+        if (revisionId == null) throw StateError('角色库里没有这个角色：$sourceCardId');
+        memberIds.add(await referenceWritingCharacter(
+            novelId: novelId,
+            sourceCardId: sourceCardId,
+            sourceRevisionId: revisionId));
+      }
+      return (novelId: novelId, memberIds: memberIds);
+    });
   }
 
   /// 更新小说配置（合并写入，保留运行时字段）。
@@ -595,6 +447,11 @@ extension ApiNovels on ApiClient {
 
   /// 从小说创建新会话（共享而非克隆）。
   /// 会话引用小说内的私有卡/世界书，导演配置等从小说 data 读取并写入会话。
+  ///
+  /// 新界面新建对话（一条故事线）的唯一入口，副本和书都走这里；开场可选
+  /// 卡片开场白、备选开场白或自定义文本（AI 生成的开场也以自定义文本落库）。
+  /// createSession / createGroupSession / createGroupFromSingle / startGameChat
+  /// 只服务旧页面，随旧页面一起退场。
   Future<
       ({
         String sessionId,
@@ -616,10 +473,16 @@ extension ApiNovels on ApiClient {
             if (novel == null) throw Exception('小说不存在');
             final data = novel['data'] as Map<String, dynamic>;
 
-            // 确定成员卡：传入则用，否则用小说内全部卡
-            final cardList = novel['cards'] as List? ?? [];
+            // 确定成员卡：传入则用，否则用作品内全部私有角色（按加入顺序）。
+            // novel['cards'] 还含角色库原卡，不能当默认成员。
             final mIds = memberIds ??
-                cardList.map((c) => (c as Map)['id'] as String).toList();
+                [
+                  for (final row in await _db.customSelect(
+                      'SELECT id FROM character_cards WHERE novel_id = ? '
+                      'ORDER BY rowid',
+                      variables: [Variable.withString(novelId)]).get())
+                    row.read<String>('id'),
+                ];
             if (mIds.isEmpty) throw Exception('小说内没有角色卡，无法创建会话');
             if (opening.kind != GameOpeningKind.none &&
                 (openingCardId == null || !mIds.contains(openingCardId))) {

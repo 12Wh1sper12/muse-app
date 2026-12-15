@@ -12,6 +12,7 @@ import 'package:muse_app/application/chat_workspace.dart';
 import 'package:muse_app/core/db/app_database.dart';
 import 'package:muse_app/core/engine.dart';
 import 'package:muse_app/ui/chat/chat_configuration_sheet.dart';
+import 'package:muse_app/ui/chat/chat_host.dart';
 import 'package:muse_app/ui/chat/chat_page.dart';
 import 'package:muse_app/ui/worldbooks/worldbook_management_page.dart';
 import 'support/session_isolation_fixture.dart';
@@ -225,7 +226,7 @@ void main() {
     final before = await (db.select(db.conversations)
           ..where((r) => r.id.equals(sid)))
         .getSingle();
-    final page = t.state(find.byType(ChatPage));
+    final page = t.state<ChatHostState>(find.byType(ChatHost));
     await failGeneration(t);
     final e = await inspect(t, fromError: true);
     expect(generator.calls, 1);
@@ -252,7 +253,7 @@ void main() {
     expect(after.memberRevisions, before.memberRevisions);
     expect(after.worldbook, before.worldbook);
     await retrySuccess(t);
-    expect(t.state(find.byType(ChatPage)), same(page));
+    expect(t.state<ChatHostState>(find.byType(ChatHost)), same(page));
     expect(await api.getSessionWorldbookIds(sid), isEmpty);
     expect(
         (await api.inspectSessionWorldbooks(sid))
@@ -271,7 +272,7 @@ void main() {
     final foreign =
         await api.saveWorldbook(name: '其他小说秘密', entries: [], novelId: other);
     await seed(t, novel: novel, manual: [original]);
-    final page = t.state(find.byType(ChatPage));
+    final page = t.state<ChatHostState>(find.byType(ChatHost));
     await failGeneration(t);
     final e = await inspect(t, fromError: true);
     expect(e.novelId, novel);
@@ -322,7 +323,7 @@ void main() {
     await save(t, e);
     expect(await api.getSessionWorldbookIds(sid), [copy]);
     await retrySuccess(t);
-    expect(t.state(find.byType(ChatPage)), same(page));
+    expect(t.state<ChatHostState>(find.byType(ChatHost)), same(page));
     expect(await api.getSessionWorldbookIds(sid), [copy]);
     expect(
         await api

@@ -94,7 +94,7 @@ void main() {
     ]);
 
     final backup = jsonDecode(await api.exportAll()) as Map<String, dynamic>;
-    expect(backup['formatVersion'], 6);
+    expect(backup['formatVersion'], 7);
     expect(
       (backup['manifest'] as Map<String, dynamic>)['journalPolicy'],
       'export_all; import_terminal_only; abandon_active',

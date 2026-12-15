@@ -477,10 +477,10 @@ void main() {
     expect((
       raw['formatVersion'],
       raw['physicalSchemaVersion'],
-      raw['v30PhysicalContract']
+      raw['v31PhysicalContract']
     ), (
-      6,
-      30,
+      7,
+      31,
       1
     ));
     expect(jsonDecode(package)['packageVersion'], 1);
@@ -952,8 +952,8 @@ void main() {
 
       final json = await f.api.exportAll();
       final portable = await f.api.exportPortableBackup();
-      expect(jsonDecode(json)['formatVersion'], 6);
-      expect(jsonDecode(json)['physicalSchemaVersion'], 30);
+      expect(jsonDecode(json)['formatVersion'], 7);
+      expect(jsonDecode(json)['physicalSchemaVersion'], 31);
       expect(jsonDecode(portable)['packageVersion'], 1);
       await f.db.close();
       f.open(file: database, artStore: art);
@@ -1819,6 +1819,43 @@ void main() {
     expect(outcomes.last.outcome, ChatTurnOutcome.failed);
     expect(f.calls, hasLength(5));
     expect(chat.state.feedback!.message, contains('缺少可核实'));
+  });
+
+  test('continue writing extends a finished reply as its next version',
+      () async {
+    final f = _Fixture();
+    await f.initialize();
+    final outcomes = <ChatTurnResult>[];
+    final chat = await f.controller(onTerminal: outcomes.add);
+    f.onCall = (_) => _reply('The door opens.');
+    chat.updateDraft('Open the door.');
+    await chat.send();
+    expect(outcomes.single.outcome, ChatTurnOutcome.committed);
+    final first = (await f.history()).last;
+    expect(first.content, 'The door opens.');
+    final provenance = jsonDecode(first.provenance!) as Map;
+    expect(provenance['generation_status'], 'complete');
+    await f.trustCurrentHistory();
+
+    f.onCall = (_) => _reply(' Cold air rushes in.');
+    await chat.continueMessage(chat.state.messages.last);
+    expect(outcomes.last.outcome, ChatTurnOutcome.committed);
+    final wire = (f.calls.last.body['messages'] as List).cast<Map>();
+    // The model sees the whole reply so far, then the continue cue.
+    expect(wire.last['content'], '[CONTINUED]');
+    expect(wire[wire.length - 2]['role'], 'assistant');
+    expect(wire[wire.length - 2]['content'], contains('The door opens.'));
+    expect(wire.where((m) => m['content'] == 'Open the door.'), hasLength(1));
+
+    final history = await f.history();
+    expect(history.where((m) => m.role == 'user'), hasLength(1));
+    final extended = history.last;
+    expect((extended.version, extended.content),
+        (1, 'The door opens. Cold air rushes in.'));
+    expect(extended.groupId, first.id);
+    await chat.refresh();
+    expect(chat.state.versionOf(chat.state.messages.last).count, 2);
+
   });
 
   test(

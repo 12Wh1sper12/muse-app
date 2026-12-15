@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:muse_app/core/llm/llm.dart';
 import 'package:muse_app/core/prompt.dart';
 
 Map<String, dynamic> _load() =>
@@ -17,7 +18,9 @@ void main() {
   final baseline = _load();
 
   group('renderStoryString', () {
-    test('有 system_prompt 直接使用并追加 persona', () {
+    // 与酒馆一致：卡片的系统提示放在最前，不再顶掉描述、性格、场景
+    // （旧基准 story_system 只有系统提示，已不适用）。
+    test('有 system_prompt 放在最前，描述/性格/场景照常，再追加 persona', () {
       final card = {
         'name': '艾拉',
         'description': '森林女巫',
@@ -27,7 +30,9 @@ void main() {
       };
       expect(
         renderStoryString(card, persona: '用户是旅人', charName: '艾拉'),
-        baseline['story_system'],
+        '你是艾拉，女巫\n\n'
+        '${baseline['story_assembled']}\n\n'
+        '用户是旅人',
       );
     });
 
@@ -82,7 +87,15 @@ void main() {
       ];
       final r = buildMessages(card, wb, hist,
           maxContextTokens: 8192, maxResponseTokens: 800);
-      expect(r, baseline['basic']);
+      // 旧基准 basic 只有系统提示；现在描述、性格、场景跟在后面。
+      final expected = (baseline['basic'] as List)
+          .map((m) => Map<String, dynamic>.from(m as Map))
+          .toList();
+      expected[0]['content'] = (expected[0]['content'] as String).replaceFirst(
+          '你是艾拉，女巫\n\n',
+          '你是艾拉，女巫\n\n'
+              '${renderStoryString({...card}..remove('system_prompt'), charName: '艾拉')}\n\n');
+      expect(r, expected);
     });
 
     test('registry relative 多片段合并为一个 system 消息', () {
@@ -113,7 +126,13 @@ void main() {
       const an2 = AuthorsNote(content: '导演note', interval: 2, depth: 2);
       final r = buildMessages({'name': '卡'}, [], hist4,
           registry: reg, authorsNote: an, authorsNotes: [an2]);
-      expect(r, baseline['inchat_notes']);
+      // Author's Notes carry the provider marker; the Python baseline has none.
+      expect(
+          r
+              .where((m) => m[chatAnchoredKey] == true)
+              .map((m) => m['content']),
+          ['导演note', '角色note']);
+      expect(r.map(withoutChatAnchor).toList(), baseline['inchat_notes']);
     });
   });
 

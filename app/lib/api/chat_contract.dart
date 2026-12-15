@@ -1,6 +1,7 @@
 import '../core/chat/story_line.dart';
 import '../core/chat/isolation.dart';
 import '../core/prompt.dart';
+import '../core/persona.dart';
 import '../models.dart';
 
 export '../core/chat/story_line.dart'
@@ -40,6 +41,9 @@ class ChatMetadata {
   final Map<String, String> names;
   final Map<String, String> avatars;
   final Map<String, Map<String, dynamic>> cards;
+
+  /// 玩家设定；显示层正则展开 {{user}} 时用它的名字。
+  final PlayerPersona player;
   const ChatMetadata({
     this.memberRevisions = const {},
     required this.name,
@@ -47,6 +51,7 @@ class ChatMetadata {
     required this.names,
     required this.avatars,
     required this.cards,
+    this.player = const PlayerPersona(),
   });
 }
 
@@ -83,6 +88,10 @@ class ChatTurnRequest {
   final String? modelOperationId;
   final String? modelRetryRunId;
   final bool resumePartial;
+
+  /// 继续写：接着 [replyToMessageId] 这条 AI 消息往下写，结果存成它的新版本
+  /// （原文 + 续写）。和 [resumePartial] 不同，不要求原消息是被截断或停止的。
+  final bool extendMessage;
   const ChatTurnRequest({
     this.memberRevisions = const {},
     required this.sessionId,
@@ -104,6 +113,7 @@ class ChatTurnRequest {
     this.modelOperationId,
     this.modelRetryRunId,
     this.resumePartial = false,
+    this.extendMessage = false,
   });
 }
 

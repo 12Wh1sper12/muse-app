@@ -1013,7 +1013,7 @@ void main() {
     expect(
         (await source.customSelect('PRAGMA user_version').getSingle())
             .read<int>('user_version'),
-        30);
+        31);
     final initial = await readEffectiveHistory(source, session, 'main');
     final publicKey = ScopedSummaryKey.public(session, 'main');
     await refreshScopedSummary(source, publicKey,
@@ -1035,7 +1035,7 @@ void main() {
           ));
     }
     final backup = await sourceApi.exportAll();
-    expect((jsonDecode(backup) as Map)['formatVersion'], 6);
+    expect((jsonDecode(backup) as Map)['formatVersion'], 7);
     await source.close();
     source = AppDatabase.forTesting(NativeDatabase(file));
     final restored = AppDatabase.forValidation();

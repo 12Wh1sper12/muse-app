@@ -6821,9 +6821,16 @@ class $ScenariosTable extends Scenarios
       type: DriftSqlType.dateTime,
       requiredDuringInsert: false,
       defaultValue: currentDateAndTime);
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+      'kind', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('book'));
   @override
   List<GeneratedColumn> get $columns =>
-      [id, name, description, cover, data, createdAt];
+      [id, name, description, cover, data, createdAt, kind];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -6863,6 +6870,10 @@ class $ScenariosTable extends Scenarios
       context.handle(_createdAtMeta,
           createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta));
     }
+    if (data.containsKey('kind')) {
+      context.handle(
+          _kindMeta, kind.isAcceptableOrUnknown(data['kind']!, _kindMeta));
+    }
     return context;
   }
 
@@ -6884,6 +6895,8 @@ class $ScenariosTable extends Scenarios
           .read(DriftSqlType.string, data['${effectivePrefix}data'])!,
       createdAt: attachedDatabase.typeMapping
           .read(DriftSqlType.dateTime, data['${effectivePrefix}created_at'])!,
+      kind: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}kind'])!,
     );
   }
 
@@ -6900,13 +6913,15 @@ class Scenario extends DataClass implements Insertable<Scenario> {
   final String? cover;
   final String data;
   final DateTime createdAt;
+  final String kind;
   const Scenario(
       {required this.id,
       required this.name,
       required this.description,
       this.cover,
       required this.data,
-      required this.createdAt});
+      required this.createdAt,
+      required this.kind});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -6918,6 +6933,7 @@ class Scenario extends DataClass implements Insertable<Scenario> {
     }
     map['data'] = Variable<String>(data);
     map['created_at'] = Variable<DateTime>(createdAt);
+    map['kind'] = Variable<String>(kind);
     return map;
   }
 
@@ -6930,6 +6946,7 @@ class Scenario extends DataClass implements Insertable<Scenario> {
           cover == null && nullToAbsent ? const Value.absent() : Value(cover),
       data: Value(data),
       createdAt: Value(createdAt),
+      kind: Value(kind),
     );
   }
 
@@ -6943,6 +6960,7 @@ class Scenario extends DataClass implements Insertable<Scenario> {
       cover: serializer.fromJson<String?>(json['cover']),
       data: serializer.fromJson<String>(json['data']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      kind: serializer.fromJson<String>(json['kind']),
     );
   }
   @override
@@ -6955,6 +6973,7 @@ class Scenario extends DataClass implements Insertable<Scenario> {
       'cover': serializer.toJson<String?>(cover),
       'data': serializer.toJson<String>(data),
       'createdAt': serializer.toJson<DateTime>(createdAt),
+      'kind': serializer.toJson<String>(kind),
     };
   }
 
@@ -6964,7 +6983,8 @@ class Scenario extends DataClass implements Insertable<Scenario> {
           String? description,
           Value<String?> cover = const Value.absent(),
           String? data,
-          DateTime? createdAt}) =>
+          DateTime? createdAt,
+          String? kind}) =>
       Scenario(
         id: id ?? this.id,
         name: name ?? this.name,
@@ -6972,6 +6992,7 @@ class Scenario extends DataClass implements Insertable<Scenario> {
         cover: cover.present ? cover.value : this.cover,
         data: data ?? this.data,
         createdAt: createdAt ?? this.createdAt,
+        kind: kind ?? this.kind,
       );
   Scenario copyWithCompanion(ScenariosCompanion data) {
     return Scenario(
@@ -6982,6 +7003,7 @@ class Scenario extends DataClass implements Insertable<Scenario> {
       cover: data.cover.present ? data.cover.value : this.cover,
       data: data.data.present ? data.data.value : this.data,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      kind: data.kind.present ? data.kind.value : this.kind,
     );
   }
 
@@ -6993,14 +7015,15 @@ class Scenario extends DataClass implements Insertable<Scenario> {
           ..write('description: $description, ')
           ..write('cover: $cover, ')
           ..write('data: $data, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('kind: $kind')
           ..write(')'))
         .toString();
   }
 
   @override
   int get hashCode =>
-      Object.hash(id, name, description, cover, data, createdAt);
+      Object.hash(id, name, description, cover, data, createdAt, kind);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -7010,7 +7033,8 @@ class Scenario extends DataClass implements Insertable<Scenario> {
           other.description == this.description &&
           other.cover == this.cover &&
           other.data == this.data &&
-          other.createdAt == this.createdAt);
+          other.createdAt == this.createdAt &&
+          other.kind == this.kind);
 }
 
 class ScenariosCompanion extends UpdateCompanion<Scenario> {
@@ -7020,6 +7044,7 @@ class ScenariosCompanion extends UpdateCompanion<Scenario> {
   final Value<String?> cover;
   final Value<String> data;
   final Value<DateTime> createdAt;
+  final Value<String> kind;
   final Value<int> rowid;
   const ScenariosCompanion({
     this.id = const Value.absent(),
@@ -7028,6 +7053,7 @@ class ScenariosCompanion extends UpdateCompanion<Scenario> {
     this.cover = const Value.absent(),
     this.data = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.kind = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ScenariosCompanion.insert({
@@ -7037,6 +7063,7 @@ class ScenariosCompanion extends UpdateCompanion<Scenario> {
     this.cover = const Value.absent(),
     this.data = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.kind = const Value.absent(),
     this.rowid = const Value.absent(),
   })  : id = Value(id),
         name = Value(name);
@@ -7047,6 +7074,7 @@ class ScenariosCompanion extends UpdateCompanion<Scenario> {
     Expression<String>? cover,
     Expression<String>? data,
     Expression<DateTime>? createdAt,
+    Expression<String>? kind,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -7056,6 +7084,7 @@ class ScenariosCompanion extends UpdateCompanion<Scenario> {
       if (cover != null) 'cover': cover,
       if (data != null) 'data': data,
       if (createdAt != null) 'created_at': createdAt,
+      if (kind != null) 'kind': kind,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -7067,6 +7096,7 @@ class ScenariosCompanion extends UpdateCompanion<Scenario> {
       Value<String?>? cover,
       Value<String>? data,
       Value<DateTime>? createdAt,
+      Value<String>? kind,
       Value<int>? rowid}) {
     return ScenariosCompanion(
       id: id ?? this.id,
@@ -7075,6 +7105,7 @@ class ScenariosCompanion extends UpdateCompanion<Scenario> {
       cover: cover ?? this.cover,
       data: data ?? this.data,
       createdAt: createdAt ?? this.createdAt,
+      kind: kind ?? this.kind,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -7100,6 +7131,9 @@ class ScenariosCompanion extends UpdateCompanion<Scenario> {
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -7115,6 +7149,7 @@ class ScenariosCompanion extends UpdateCompanion<Scenario> {
           ..write('cover: $cover, ')
           ..write('data: $data, ')
           ..write('createdAt: $createdAt, ')
+          ..write('kind: $kind, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -17421,6 +17456,7 @@ typedef $$ScenariosTableCreateCompanionBuilder = ScenariosCompanion Function({
   Value<String?> cover,
   Value<String> data,
   Value<DateTime> createdAt,
+  Value<String> kind,
   Value<int> rowid,
 });
 typedef $$ScenariosTableUpdateCompanionBuilder = ScenariosCompanion Function({
@@ -17430,6 +17466,7 @@ typedef $$ScenariosTableUpdateCompanionBuilder = ScenariosCompanion Function({
   Value<String?> cover,
   Value<String> data,
   Value<DateTime> createdAt,
+  Value<String> kind,
   Value<int> rowid,
 });
 
@@ -17459,6 +17496,9 @@ class $$ScenariosTableFilterComposer
 
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
       column: $table.createdAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get kind => $composableBuilder(
+      column: $table.kind, builder: (column) => ColumnFilters(column));
 }
 
 class $$ScenariosTableOrderingComposer
@@ -17487,6 +17527,9 @@ class $$ScenariosTableOrderingComposer
 
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
       column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+      column: $table.kind, builder: (column) => ColumnOrderings(column));
 }
 
 class $$ScenariosTableAnnotationComposer
@@ -17515,6 +17558,9 @@ class $$ScenariosTableAnnotationComposer
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
 }
 
 class $$ScenariosTableTableManager extends RootTableManager<
@@ -17546,6 +17592,7 @@ class $$ScenariosTableTableManager extends RootTableManager<
             Value<String?> cover = const Value.absent(),
             Value<String> data = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
+            Value<String> kind = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               ScenariosCompanion(
@@ -17555,6 +17602,7 @@ class $$ScenariosTableTableManager extends RootTableManager<
             cover: cover,
             data: data,
             createdAt: createdAt,
+            kind: kind,
             rowid: rowid,
           ),
           createCompanionCallback: ({
@@ -17564,6 +17612,7 @@ class $$ScenariosTableTableManager extends RootTableManager<
             Value<String?> cover = const Value.absent(),
             Value<String> data = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
+            Value<String> kind = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               ScenariosCompanion.insert(
@@ -17573,6 +17622,7 @@ class $$ScenariosTableTableManager extends RootTableManager<
             cover: cover,
             data: data,
             createdAt: createdAt,
+            kind: kind,
             rowid: rowid,
           ),
           withReferenceMapper: (p0) => p0

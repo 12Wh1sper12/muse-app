@@ -135,7 +135,7 @@ void main() {
       expect(
           (await db.customSelect('PRAGMA user_version').getSingle())
               .read<int>('user_version'),
-          30);
+          31);
       expect(await journal(db), old['events']);
       final activeSummary = await (db.select(db.characterPrivateSummaries)
             ..where((row) => row.characterId.equals('active')))
@@ -288,7 +288,7 @@ void main() {
         if (portable) {
           expect(
               (await BackupTransfer(targetApi).preview(snapshot)).formatVersion,
-              6);
+              7);
           await targetApi.importPortableBackup(snapshot,
               operationId: 'new-v27');
         } else {

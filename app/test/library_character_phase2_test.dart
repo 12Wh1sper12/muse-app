@@ -133,6 +133,7 @@ void main() {
       'id': typed.id,
       'name': typed.name,
       'description': typed.description,
+      'kind': typed.kind.name,
       'cover': typed.cover,
       'mode': typed.mode,
       'speakerStrategy': typed.speakerStrategy,

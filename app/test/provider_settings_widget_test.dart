@@ -434,7 +434,7 @@ void main() {
   testWidgets('production tabs open settings and preserve the works tab',
       (t) async {
     await t.pumpWidget(
-        MuseApp(api: api, versionHistory: MessageVersionHistory(db)));
+        MuseApp(legacyHome: true, api: api, versionHistory: MessageVersionHistory(db)));
     await settle(t);
     await tap(t, find.widgetWithText(NavigationDestination, '作品'));
     final shelf = t.element(find.byType(BookshelfCandidatePage));

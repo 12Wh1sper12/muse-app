@@ -618,12 +618,17 @@ void main() {
             expect(row.remove('isolation_recovery_bindings'), isNull);
           }
         }
+        if (entry.key == 'scenarios') {
+          for (final row in rows) {
+            expect(row.remove('kind'), 'book');
+          }
+        }
         expect(rows, entry.value);
       }
       expect(
           (await physical.customSelect('PRAGMA user_version').getSingle())
               .read<int>('user_version'),
-          30);
+          31);
       await migrated.createWritingAgentSession(
           novelId: w, operationId: 'persist');
       await migrated.appendWritingAgentMessage(

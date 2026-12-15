@@ -89,7 +89,7 @@ void main() {
     // v12→v17 migration chain leaves schemaVersion at the current version
     // （v17 追加 conversations.creation_record；见 migration_v17_test）。
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 30);
+    expect(version.read<int>('user_version'), 31);
     final journalTables = await db
         .customSelect(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'turn_%'")

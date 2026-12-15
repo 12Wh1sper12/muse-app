@@ -171,8 +171,10 @@ void main() {
       expect(await api.listCards(), isEmpty);
       expect(await db.select(db.cardFileOperations).get(), isEmpty);
       expect(await temp.list().toList(), isEmpty);
+      // Post-history instructions go to the model since cards are sent the
+      // way SillyTavern sends them.
       expect(preview.compatibility['fields']['post_history_instructions'],
-          startsWith('needs_mapping'));
+          'effective_with_existing_prompt_rules');
       expect(preview.compatibility['fields']['creator_notes'], 'saved_only');
       final novel = privateImport
           ? await api.createNovel(name: 'Import destination', data: {})
@@ -458,23 +460,10 @@ void main() {
     expect((await api.listCardRevisions('legacy')).length, 2);
   });
 
-  test('template and scenario clone both publish initial revisions', () async {
+  test('template cards publish an initial revision', () async {
     final template = await api.createCardFromTemplate('narrator');
     expect((await api.listCardRevisions(template['id'])).single.sourceStatus,
         'created');
-    final scenario = await api.saveScenario(name: 'scenario', data: {
-      'version': 1,
-      'cards': [
-        {
-          'name': 'ensemble',
-          'unknown': {'x': 3}
-        }
-      ],
-    });
-    final session = await api.createSessionFromScenario(scenario);
-    expect(session.memberIds, hasLength(1));
-    expect((await api.listCardRevisions(session.memberIds.single)).single.data,
-        jsonEncode(await api.getCard(session.memberIds.single)));
   });
 
   test('resource paths reject traversal and URLs', () {

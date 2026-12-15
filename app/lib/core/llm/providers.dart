@@ -151,7 +151,7 @@ class OpenAICompatProvider extends LLMModel {
     final payload = {
       'model': model,
       'messages': [
-        for (final message in messages)
+        for (final message in messages.map(withoutChatAnchor))
           if (message['role'] == 'tool' && message.containsKey('is_error'))
             {...message}..remove('is_error')
           else
@@ -431,15 +431,25 @@ class AnthropicProvider extends LLMModel {
   Map<String, dynamic> _payload(
       List<Map<String, dynamic>> messages, LLMParams params,
       {List<ToolDefinition>? tools, ToolChoiceConfig? toolChoice}) {
-    // Anthropic 的 system 独立字段，其余是 conversation
+    // Anthropic 的 system 独立字段，其余是 conversation。
+    // 后置指令、作者注、角色注释、按深度插入的世界书条目（带 chatAnchoredKey）
+    // 要贴着最近的对话，
+    // 合进最前面的 system 就失去了位置，所以按用户身份就地发送。
+    bool anchored(Map<String, dynamic> m) =>
+        m['role'] == 'system' && m[chatAnchoredKey] == true;
     final system = messages
-        .where((m) => m['role'] == 'system')
+        .where((m) => m['role'] == 'system' && !anchored(m))
         .map((m) => m['content'].toString())
         .join('\n');
     // T3-16（P0）：OpenAI 规范消息 → Anthropic 格式转换（此前原样直传，
     // 工具回路第二轮必 400）
-    final conv = _toAnthropicMessages(
-        messages.where((m) => m['role'] != 'system').toList());
+    final conv = _toAnthropicMessages([
+      for (final m in messages)
+        if (anchored(m))
+          {'role': 'user', 'content': m['content']}
+        else if (m['role'] != 'system')
+          withoutChatAnchor(m),
+    ]);
     final thinking = _thinkingPayload(params.reasoningBudgetTokens);
     final budgetTokens = thinking?['budget_tokens'] as int?;
     final maxTokens = budgetTokens == null

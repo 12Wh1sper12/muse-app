@@ -82,7 +82,13 @@ class ApiChatGateway extends ChatGateway {
         memberIds: memberIds,
         names: names,
         avatars: avatars,
-        cards: cards);
+        cards: cards,
+        // Only display-only regex scripts use the persona here (for
+        // {{user}} in their replacement). Reading it for every chat delays
+        // each metadata refresh behind a preference read.
+        player: cards.values.any(cardHasDisplayRegex)
+            ? await api.playerPersona()
+            : const PlayerPersona());
   }
 
   @override
@@ -297,6 +303,7 @@ class ApiChatGateway extends ChatGateway {
         expectedBindings: request.memberRevisions,
         speakerOverride: request.speakerOverride,
         replyToMessageId: request.replyToMessageId,
+        extendMessage: request.extendMessage,
         directorOperationId: directorOperationId,
         directorRetry: request.directorRetry,
         skipUserSave: request.skipUserSave,

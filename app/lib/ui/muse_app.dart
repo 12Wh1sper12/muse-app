@@ -8,6 +8,7 @@ import '../application/chat_recovery_store.dart';
 import '../application/chat_session.dart';
 import '../application/theme_preferences.dart';
 import '../application/workspace_queries.dart';
+import 'home/muse_home.dart';
 import 'library/global_workspace_navigation.dart';
 import 'library/library_navigation.dart';
 import 'library/workspace_tabs.dart';
@@ -23,6 +24,10 @@ class MuseApp extends StatefulWidget {
   final ChatRecoveryStore? recoveryStore;
   final String? environmentLabel;
   final bool autoResume;
+
+  /// Shows the old home (对话 | 作品 | 资料库) instead of [MuseHome]. Only
+  /// tests of the old pages use it; it goes with them in phase 7.
+  final bool legacyHome;
   const MuseApp({
     super.key,
     required this.api,
@@ -32,6 +37,7 @@ class MuseApp extends StatefulWidget {
     this.recoveryStore,
     this.environmentLabel,
     this.autoResume = true,
+    this.legacyHome = false,
   });
 
   @override
@@ -137,11 +143,17 @@ class _MuseAppState extends State<MuseApp> {
                     child: child!,
                   )),
       ),
-      home: WorkspaceTabs(
-          api: widget.api,
-          queries: _queries,
-          navigation: _navigation,
-          showResume: widget.autoResume),
+      home: widget.legacyHome
+          ? WorkspaceTabs(
+              api: widget.api,
+              queries: _queries,
+              navigation: _navigation,
+              showResume: widget.autoResume)
+          : MuseHome(
+              api: widget.api,
+              queries: _queries,
+              navigation: _navigation,
+            ),
     );
   }
 }

@@ -11,6 +11,20 @@ import 'tool_call.dart';
 
 export 'tool_call.dart';
 
+/// Marks a system message that must stay next to the latest chat turns
+/// (post-history instructions, Author's Notes, Character's Notes and
+/// worldbook entries inserted at a depth).
+///
+/// Providers whose API keeps only one leading system prompt send these as
+/// user messages in place; every provider drops the key from the wire.
+const chatAnchoredKey = 'muse_chat_anchored';
+
+/// [message] without the [chatAnchoredKey] marker.
+Map<String, dynamic> withoutChatAnchor(Map<String, dynamic> message) =>
+    message.containsKey(chatAnchoredKey)
+        ? ({...message}..remove(chatAnchoredKey))
+        : message;
+
 /// token 用量（OpenAI 兼容响应的 usage 字段）。
 class Usage {
   final int promptTokens;

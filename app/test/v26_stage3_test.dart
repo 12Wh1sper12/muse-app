@@ -174,7 +174,7 @@ void main() {
     expect(
         (await db.customSelect('PRAGMA user_version').getSingle())
             .read<int>('user_version'),
-        30);
+        31);
     final tables = await db
         .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
         .get();
@@ -520,7 +520,7 @@ void main() {
         expect(event['payload_json'], snapshotPayload);
         expect(event['payload_digest'],
             sha256.convert(utf8.encode(snapshotPayload)).toString());
-        expect(raw['physicalSchemaVersion'], 30);
+        expect(raw['physicalSchemaVersion'], 31);
       } finally {
         await targetDb.close();
       }
@@ -584,7 +584,7 @@ void main() {
         );
     await initial.close();
     final raw = sqlite3.sqlite3.open(file.path);
-    raw.execute('PRAGMA user_version = 31');
+    raw.execute('PRAGMA user_version = 32');
     raw.dispose();
     final older = AppDatabase.forTesting(NativeDatabase(file));
     await expectLater(older.customSelect('SELECT 1').get(), throwsStateError);
@@ -596,7 +596,7 @@ void main() {
               "SELECT id FROM conversations WHERE id = 'downgrade-sentinel'"),
           hasLength(1));
       expect(
-          preserved.select('PRAGMA user_version').single['user_version'], 31);
+          preserved.select('PRAGMA user_version').single['user_version'], 32);
     } finally {
       preserved.dispose();
     }
@@ -657,7 +657,7 @@ void main() {
     final completed = sqlite3.sqlite3.open(file.path);
     try {
       expect(
-          completed.select('PRAGMA user_version').single['user_version'], 30);
+          completed.select('PRAGMA user_version').single['user_version'], 31);
       expect(
           completed
               .select("SELECT name FROM sqlite_master WHERE type = 'table'")
@@ -831,7 +831,7 @@ void main() {
     expect(
         (await reopened.customSelect('PRAGMA user_version').getSingle())
             .read<int>('user_version'),
-        30);
+        31);
     expect(reopened.upgradeCalls, 0,
         reason: 'reopening an existing v29 database must not rerun migration');
     await reopened.close();
@@ -1121,7 +1121,7 @@ void main() {
       expect(
           (await targetDb.customSelect('PRAGMA user_version').getSingle())
               .read<int>('user_version'),
-          30);
+          31);
     } finally {
       await targetDb.close();
     }
@@ -1250,7 +1250,7 @@ void main() {
       final tables = physical.select(
           "SELECT name FROM sqlite_master WHERE name='character_agent_states'");
       expect((physical.userVersion, tables.isNotEmpty),
-          anyOf((25, false), (30, true)));
+          anyOf((25, false), (31, true)));
     } finally {
       physical.dispose();
     }
@@ -1260,7 +1260,7 @@ void main() {
       expect(
           (await reopened.customSelect('PRAGMA user_version').getSingle())
               .read<int>('user_version'),
-          30);
+          31);
     } finally {
       await reopened.close();
     }
@@ -1290,7 +1290,7 @@ void main() {
       expect(
           (await recovered.customSelect('PRAGMA user_version').getSingle())
               .read<int>('user_version'),
-          30);
+          31);
       expect(dir.listSync().where((f) => f.path.contains('pre-migration-')),
           hasLength(2));
     } finally {

@@ -201,6 +201,11 @@ void main() {
           expect(row.remove('non_append_revision'), 0);
         }
       }
+      if (name == 'scenarios') {
+        for (final row in after) {
+          expect(row.remove('kind'), 'book');
+        }
+      }
       expect(after, before[name], reason: name);
     }
     final revision = (await db.select(db.cardRevisions).get()).single;

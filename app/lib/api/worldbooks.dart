@@ -41,12 +41,17 @@ class WorldbookImportPreview {
   final String name;
   final List<Map<String, dynamic>> entries;
   final bool? recursiveScanning;
+
+  /// Source rules that were kept without effect or mapped to the nearest
+  /// Muse behavior. Shown before the user confirms the import.
+  final List<String> warnings;
   const WorldbookImportPreview({
     required this.fileName,
     required this.byteLength,
     required this.name,
     required this.entries,
     required this.recursiveScanning,
+    this.warnings = const [],
   });
   int get entryCount => entries.length;
 }
@@ -87,10 +92,13 @@ const _worldbookKnownEntryFields = {
   'match_mode',
   'uid',
   'id',
-  // These are recognized external controls with no equivalent Muse behavior.
-  'recursive',
+  // Recursion controls the scanner applies (SillyTavern semantics):
+  // preventRecursion stops an entry's content from triggering others,
+  // excludeRecursion stops an entry from being triggered by recursion.
   'preventRecursion',
   'excludeRecursion',
+  // A recognized external control with no equivalent Muse behavior.
+  'recursive',
 };
 
 bool _finiteNum(Object? value) => value is num && value.isFinite;
@@ -133,8 +141,7 @@ void _validateImportedEntry(Map<String, dynamic> entry, int index,
     if (!_worldbookKnownEntryFields.contains(key)) continue;
     final value = entry[key];
     final location = '$prefix.$key';
-    if (const {'recursive', 'preventRecursion', 'excludeRecursion'}
-        .contains(key)) {
+    if (key == 'recursive') {
       _importInvalid(WorldbookImportProblem.unsupportedField, location);
     }
     if (value == null) continue;
@@ -160,7 +167,9 @@ void _validateImportedEntry(Map<String, dynamic> entry, int index,
       'constant',
       'enabled',
       'ignoreBudget',
-      'groupOverride'
+      'groupOverride',
+      'preventRecursion',
+      'excludeRecursion',
     }.contains(key)) {
       if (value is! bool) {
         _importInvalid(WorldbookImportProblem.invalidField, location);
@@ -226,6 +235,9 @@ WorldbookImportPreview parseWorldbookImportFile(
   if (decoded is! Map<String, dynamic>) {
     throw const WorldbookImportException(WorldbookImportProblem.rootNotObject);
   }
+  if (decoded['entries'] is Map) {
+    return _parseSillyTavernWorld(decoded, bytes.length, fileName);
+  }
   final unknown =
       decoded.keys.where((key) => !_worldbookTopLevelFields.contains(key));
   if (unknown.isNotEmpty) {
@@ -245,6 +257,22 @@ WorldbookImportPreview parseWorldbookImportFile(
     throw const WorldbookImportException(WorldbookImportProblem.invalidField,
         location: 'recursive_scanning');
   }
+  return _validatedWorldbookImport(
+      fileName: fileName,
+      byteLength: bytes.length,
+      name: name.trim(),
+      rawEntries: rawEntries,
+      recursiveScanning: recursive as bool?);
+}
+
+WorldbookImportPreview _validatedWorldbookImport({
+  required String fileName,
+  required int byteLength,
+  required String name,
+  required List<Object?> rawEntries,
+  required bool? recursiveScanning,
+  List<String> warnings = const [],
+}) {
   final entries = <Map<String, dynamic>>[];
   final identities = <String>{};
   for (var index = 0; index < rawEntries.length; index++) {
@@ -261,8 +289,8 @@ WorldbookImportPreview parseWorldbookImportFile(
   }
   return WorldbookImportPreview(
       fileName: fileName,
-      byteLength: bytes.length,
-      name: name.trim(),
+      byteLength: byteLength,
+      name: name,
       entries: List.unmodifiable([
         for (final entry in entries)
           Map<String, dynamic>.unmodifiable({
@@ -270,7 +298,170 @@ WorldbookImportPreview parseWorldbookImportFile(
               item.key: _freezeImportedJson(item.value),
           }),
       ]),
-      recursiveScanning: recursive as bool?);
+      recursiveScanning: recursiveScanning,
+      warnings: List.unmodifiable(warnings));
+}
+
+// SillyTavern world files (its `worlds/*.json`) differ from Muse's import
+// shape: entries are an object keyed by uid, the name comes from the file
+// name, `position` is a number and `disable` replaces `enabled`. They are
+// converted here and then validated like any other import. Rules Muse cannot
+// apply are kept in the entry without effect and reported as warnings, rather
+// than rejecting the whole file.
+const _sillyTavernWorldTopLevelFields = {'name', 'entries', 'originalData'};
+
+/// SillyTavern-only entry rules Muse keeps but does not apply, with the label
+/// used in warnings. A rule counts as used when its value is truthy.
+const _sillyTavernInactiveRules = {
+  'delayUntilRecursion': '仅在递归时触发',
+  'vectorized': '向量匹配',
+  'caseSensitive': '区分大小写',
+  'matchWholeWords': '整词匹配',
+};
+
+WorldbookImportPreview _parseSillyTavernWorld(
+    Map<String, dynamic> decoded, int byteLength, String fileName) {
+  final unknown = decoded.keys
+      .where((key) => !_sillyTavernWorldTopLevelFields.contains(key));
+  if (unknown.isNotEmpty) {
+    throw WorldbookImportException(WorldbookImportProblem.unknownTopLevelField,
+        location: unknown.first);
+  }
+  final declared = decoded['name'];
+  final String name;
+  if (declared is String && declared.trim().isNotEmpty) {
+    name = declared.trim();
+  } else if (declared == null) {
+    final base = fileName.split(RegExp(r'[/\\]')).last;
+    final dot = base.lastIndexOf('.');
+    name = (dot > 0 ? base.substring(0, dot) : base).trim();
+  } else {
+    name = '';
+  }
+  if (name.isEmpty) {
+    throw const WorldbookImportException(WorldbookImportProblem.missingName);
+  }
+
+  // SillyTavern shows entries by displayIndex; entries without one keep file
+  // order after those that have one.
+  final items = (decoded['entries'] as Map).values.toList();
+  num? displayIndex(int index) {
+    final item = items[index];
+    final value = item is Map ? item['displayIndex'] : null;
+    return value is num && value.isFinite ? value : null;
+  }
+
+  final order = List<int>.generate(items.length, (index) => index)
+    ..sort((a, b) {
+      final left = displayIndex(a);
+      final right = displayIndex(b);
+      if (left != null && right != null && left != right) {
+        return left.compareTo(right);
+      }
+      if ((left == null) != (right == null)) return left == null ? 1 : -1;
+      return a.compareTo(b);
+    });
+
+  final counts = <String, int>{};
+  final converted = <Object?>[];
+  for (var index = 0; index < order.length; index++) {
+    final item = items[order[index]];
+    converted.add(item is Map
+        ? _fromSillyTavernEntry(Map<String, dynamic>.from(item),
+            'entries[$index]', (warning) => counts.update(warning, (n) => n + 1,
+                ifAbsent: () => 1))
+        : item);
+  }
+  return _validatedWorldbookImport(
+      fileName: fileName,
+      byteLength: byteLength,
+      name: name,
+      rawEntries: converted,
+      recursiveScanning: null,
+      warnings: [
+        for (final item in counts.entries) '${item.value} 个条目${item.key}',
+      ]);
+}
+
+Map<String, dynamic> _fromSillyTavernEntry(Map<String, dynamic> entry,
+    String location, void Function(String warning) warn) {
+  void rename(String from, String to) {
+    if (entry.containsKey(from) && !entry.containsKey(to)) {
+      entry[to] = entry.remove(from);
+    }
+  }
+
+  rename('key', 'keys');
+  rename('keysecondary', 'secondary_keys');
+  rename('scanDepth', 'scan_depth');
+
+  // Original SillyTavern values whose meaning changes here are kept under
+  // `extensions`, the same place SillyTavern puts them in a card's book.
+  final existing = entry['extensions'];
+  final extensions = existing is Map
+      ? Map<String, dynamic>.from(existing)
+      : <String, dynamic>{};
+
+  if (entry.containsKey('disable') && !entry.containsKey('enabled')) {
+    final disable = entry.remove('disable');
+    if (disable is! bool) {
+      _importInvalid(WorldbookImportProblem.invalidField, '$location.disable');
+    }
+    entry['enabled'] = !(disable as bool);
+  }
+
+  // SillyTavern ignores probability unless useProbability is on.
+  final probability = entry['probability'];
+  if (entry['useProbability'] == false && probability is num &&
+      probability != 100) {
+    extensions['probability'] = probability;
+    entry['probability'] = 100;
+  }
+
+  final position = entry['position'];
+  if (position is num) {
+    extensions['position'] = position;
+    switch (position) {
+      case 0:
+        entry['position'] = 'before_char';
+      case 1:
+        entry['position'] = 'after_char';
+      case 4:
+        entry['position'] = 'in_chat';
+      case 2 || 3:
+        entry['position'] = 'in_chat';
+        warn('插入在作者注里，Muse 没有作者注位置，已改为按深度插入对话中。');
+      case 5 || 6:
+        entry['position'] = 'after_char';
+        warn('插入在示例消息前后，已改为放在角色设定之后。');
+      case 7:
+        entry['position'] = 'after_char';
+        entry['enabled'] = false;
+        warn('只能通过 outlet 宏使用，Muse 不支持，已停用。');
+      default:
+        entry['position'] = 'after_char';
+        warn('使用了未知的插入位置，已改为放在角色设定之后。');
+    }
+  }
+
+  // preventRecursion / excludeRecursion keep their SillyTavern names and
+  // meaning; the shared validation checks they are booleans.
+
+  for (final rule in _sillyTavernInactiveRules.entries) {
+    final value = entry[rule.key];
+    if (value == true || (value is num && value > 0)) {
+      warn('使用了「${rule.value}」，Muse 暂不支持，已保留但不生效。');
+    }
+  }
+  final filter = entry['characterFilter'];
+  if (filter is Map &&
+      ((filter['names'] is List && (filter['names'] as List).isNotEmpty) ||
+          (filter['tags'] is List && (filter['tags'] as List).isNotEmpty))) {
+    warn('只对指定角色生效，Muse 暂不支持，已保留但对所有角色生效。');
+  }
+
+  if (extensions.isNotEmpty) entry['extensions'] = extensions;
+  return entry;
 }
 
 Object? _freezeImportedJson(Object? value) => switch (value) {

@@ -624,8 +624,8 @@ void main() {
                   ..where((t) => t.name.equals('已有对话')))
                 .get(),
             isEmpty);
-        expect(await secondApi.latestGameChatForCard(reopenedCard.id),
-            isNotNull);
+        expect((await secondApi.listGameSessions()).map((s) => s.id),
+            contains(reopenedSession.sessionId));
         // 重放同一创建身份仍返回同一会话（不产生第二份）。
         final replay = await secondApi.startGameChat(
             operationId: 'reopen',
@@ -831,10 +831,9 @@ void main() {
     });
   });
 
-  group('直开单聊恢复', () {
-    test('点击角色恢复最近单聊；新对话创建独立会话', () async {
+  group('直开单聊', () {
+    test('新对话创建独立会话，原会话完整保留', () async {
       final card = await newCard('寅');
-      expect(await api.latestGameChatForCard(card.id), isNull);
       final first = await api.startGameChat(
           operationId: 'first-chat',
           cardId: card.id,
@@ -846,19 +845,11 @@ void main() {
             content: const Value('你好'),
             createdAt: Value(DateTime.now().add(const Duration(minutes: 5))),
           ));
-      final resume = await api.latestGameChatForCard(card.id);
-      expect(resume!.id, first.sessionId);
-
       final second = await api.startGameChat(
           operationId: 'second-chat',
           cardId: card.id,
           opening: GameChatOpening.none);
       expect(second.sessionId, isNot(first.sessionId));
-      // 有历史的会话优先于无消息的新空白会话（“继续最近单聊”语义）。
-      final latest = await api.latestGameChatForCard(card.id);
-      expect(latest!.id, first.sessionId);
-      expect(latest.hasHistory, isTrue);
-      expect(await api.gameChatsForCard(card.id), hasLength(2));
       // 原会话完整保留。
       expect(
           (await (db.select(db.messages)

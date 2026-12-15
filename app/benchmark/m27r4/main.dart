@@ -14,7 +14,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:muse_app/api.dart';
 import 'package:muse_app/application/chat_draft_file_store.dart';
-import 'package:muse_app/application/chat_m27_fixture.dart';
+import '../../test/support/chat_m27_fixture.dart';
 import 'package:muse_app/application/chat_reading_preferences.dart';
 import 'package:muse_app/application/chat_session.dart';
 import 'package:muse_app/application/chat_workspace.dart';

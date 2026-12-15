@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muse_app/api.dart';
-import 'package:muse_app/application/chat_m27_fixture.dart';
+import 'support/chat_m27_fixture.dart';
 import 'package:muse_app/application/chat_reading_preferences.dart';
 import 'package:muse_app/application/chat_session.dart';
 import 'package:muse_app/application/chat_workspace.dart';
@@ -14,6 +14,7 @@ import 'package:muse_app/core/engine.dart';
 import 'package:muse_app/models.dart';
 import 'package:muse_app/ui/chat/chat_draft_editor.dart';
 import 'package:muse_app/ui/chat/chat_frame_probe.dart';
+import 'package:muse_app/ui/chat/chat_host.dart';
 import 'package:muse_app/ui/chat/chat_page.dart';
 import 'package:muse_app/ui/chat/chat_reading_view.dart';
 import 'package:muse_app/ui/chat/chat_tail_follow.dart';
@@ -373,8 +374,8 @@ void main() {
     await tester.pumpAndSettle();
 
     final page = find.byType(ChatPage);
-    final dynamic state = tester.state(page);
-    final tail = state.tailFollow as ChatTailFollow;
+    final tail =
+        tester.state<ChatHostState>(find.byType(ChatHost)).tailFollow;
     final scope = find.descendant(
       of: page,
       matching: find.byWidgetPredicate((widget) => widget is PopScope<Object?>),
@@ -417,7 +418,7 @@ void main() {
     final workspace = await open(tester, count: 112);
     await mountPage(tester, workspace);
     expect(workspace.chat!.state.messages, hasLength(112));
-    final dynamic state = tester.state(find.byType(ChatPage));
+    final dynamic state = tester.state<ChatHostState>(find.byType(ChatHost));
     final tail = state.tailFollow as ChatTailFollow;
     final scroll = state.scroll as ScrollController;
 

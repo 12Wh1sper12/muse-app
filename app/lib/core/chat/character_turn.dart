@@ -29,6 +29,7 @@ import '../presets.dart';
 import '../prompt.dart';
 import '../scoped_summary.dart';
 import '../macro.dart';
+import '../persona.dart';
 import '../regex.dart';
 import '../services/key_store.dart';
 import '../usage_stats.dart';
@@ -257,6 +258,8 @@ class CharacterTurnInput {
   final String? directorOperationId;
   final String? directorVisiblePrompt;
   final Map<String, dynamic>? card; // 卡 JSON（调用方预加载）
+  /// 玩家设定：{{user}} 的名字与发给模型的自我介绍。
+  final PlayerPersona player;
   final GenerationContext ctx; // 会话级上下文
   final String defaultProvider;
   final String chatText; // turnHistory 内容拼接（世界书/记忆检索用）
@@ -310,6 +313,7 @@ class CharacterTurnInput {
     this.directorOperationId,
     this.directorVisiblePrompt,
     this.card,
+    this.player = const PlayerPersona(),
     required this.ctx,
     required this.defaultProvider,
     required this.chatText,
@@ -349,6 +353,31 @@ Future<SpeakerResult> runCharacterTurn(
   final ctx = input.ctx;
   final turnHistory = input.turnHistory;
   final contextWindow = input.contextWindow;
+  // 卡里的正则脚本（酒馆 extensions.regex_scripts 和顶层旧字段）。
+  // 坏掉的脚本列表在调用模型之前就让本轮失败。
+  final scripts = cardRegexScripts(card, strict: true);
+  final regexMacros = promptMacroContext(card ?? const {}, input.player);
+  // 提示词层（promptOnly）只改发给模型的历史，按离最新一条的距离过滤深度；
+  // 保存的原文和界面不变。在投影之前改，其它角色的发言按 AI 输出处理。
+  final regexedHistory = scripts.isEmpty
+      ? turnHistory
+      : [
+          for (var i = 0; i < turnHistory.length; i++)
+            _promptRegexed(turnHistory[i], scripts,
+                depth: turnHistory.length - 1 - i, macros: regexMacros),
+        ];
+  // 本角色看到的历史（projected 模式按信息隔离投影）；宏也按它展开，
+  // {{lastMessage}} 之类不会带出本角色看不到的消息。
+  final promptHistory = input.promptProjection == PromptProjectionMode.projected
+      ? AgentPromptBuilder.toModelHistory(AgentPromptBuilder.projectHistory(
+          regexedHistory,
+          ownerCharacterId: sp,
+          displayNames: input.characterNames,
+          projection: input.projection,
+        ))
+      : regexedHistory;
+  final macros = promptMacroContext(card ?? const {}, input.player,
+      promptHistory.cast<Map<String, Object?>>());
 
   // 5a 卡/modelName/preset 解析（会话参数 applyTo 覆盖）
   final frozen = input.frozenModel;
@@ -359,7 +388,6 @@ Future<SpeakerResult> runCharacterTurn(
   final reasoning =
       frozen == null ? ctx.params.reasoning : frozen.parameters.reasoning;
   final storyScale = frozen?.parameters.storyScale ?? ctx.params.storyScale;
-  final scripts = card?['regex_scripts'] as List?;
 
   // 5b 角色世界书扫描（内嵌 character_book + 挂载的独立库书）
   final worldbookScope = input.worldbookScope ??
@@ -389,11 +417,12 @@ Future<SpeakerResult> runCharacterTurn(
     matched = wbExplain.matched;
     wbExplains = wbExplain.explains;
   }
-  var lore = formatLore(matched);
-  if (scripts != null) {
-    lore = runRegexScripts(lore, scripts.cast<Map<String, dynamic>>(),
-        placement: 'world_info');
-  }
+  // 世界书内容只进提示词，所以改写层和提示词层的脚本都在这里生效。
+  final lore = applyRegexScripts(
+      expandMacros(formatLore(matched), context: macros), scripts,
+      placement: 'world_info',
+      layers: const {RegexLayer.saved, RegexLayer.prompt},
+      macros: macros);
 
   // 5c 跨会话全局记忆
   final strict = input.promptProjection == PromptProjectionMode.projected;
@@ -418,8 +447,12 @@ Future<SpeakerResult> runCharacterTurn(
     registry.set('story_scale', scalePrompt, order: 10);
   }
   if (input.sessionLore.isNotEmpty) {
-    registry.set(
-        'session_worldbook', '[Session World Info]\n${input.sessionLore}',
+    final sessionLore = applyRegexScripts(
+        expandMacros(input.sessionLore, context: macros), scripts,
+        placement: 'world_info',
+        layers: const {RegexLayer.saved, RegexLayer.prompt},
+        macros: macros);
+    registry.set('session_worldbook', '[Session World Info]\n$sessionLore',
         order: 75);
   }
   if (lore.isNotEmpty) registry.set('worldbook', lore, order: 80);
@@ -483,7 +516,7 @@ Future<SpeakerResult> runCharacterTurn(
         overriddenSegments.add(id);
         registry.set(
           id,
-          ext['content'].toString(),
+          expandMacros(ext['content'].toString(), context: macros),
           role: ext['role']?.toString() ?? 'system',
           position: ext['position']?.toString() ?? 'relative',
           depth: (ext['depth'] as num?)?.toInt() ?? 0,
@@ -504,14 +537,6 @@ Future<SpeakerResult> runCharacterTurn(
   );
 
   final persona = card?['persona']?.toString() ?? '';
-  final promptHistory = input.promptProjection == PromptProjectionMode.projected
-      ? AgentPromptBuilder.toModelHistory(AgentPromptBuilder.projectHistory(
-          turnHistory,
-          ownerCharacterId: sp,
-          displayNames: input.characterNames,
-          projection: input.projection,
-        ))
-      : turnHistory;
   var messages = buildMessages(
     card ?? {},
     matched,
@@ -519,6 +544,7 @@ Future<SpeakerResult> runCharacterTurn(
     registry: registry,
     authorsNote: authorsNote,
     persona: persona,
+    player: input.player,
     truncate: input.truncator,
     maxContextTokens: contextWindow,
   );
@@ -526,7 +552,7 @@ Future<SpeakerResult> runCharacterTurn(
   // history 原样透传，宏在此展开，防宏残留进 LLM（story 侧宏由 buildMessages 展开）。
   for (final m in messages) {
     if (m['role'] == 'user') {
-      m['content'] = expandMacros(m['content'].toString());
+      m['content'] = expandMacros(m['content'].toString(), context: macros);
     }
   }
 
@@ -538,17 +564,6 @@ Future<SpeakerResult> runCharacterTurn(
       {'role': 'system', 'content': gameEnginePrompt},
       ...messages,
     ];
-  }
-
-  // 5h 用户消息正则
-  if (scripts != null) {
-    for (final m in messages) {
-      if (m['role'] == 'user') {
-        m['content'] = runRegexScripts(
-            m['content'].toString(), scripts.cast<Map<String, dynamic>>(),
-            placement: 'user_input');
-      }
-    }
   }
 
   // 5i 隔离断言在 Agent 外部执行：调用方只传最终 messages 检查回调，
@@ -687,9 +702,12 @@ Future<SpeakerResult> runCharacterTurn(
       ? parseGameOutput(full, gameConfig)
       : null;
   full = parsed?.cleanedContent ?? full;
-  if (scripts != null && full.isNotEmpty) {
-    full = runRegexScripts(full, scripts.cast<Map<String, dynamic>>(),
-        placement: 'ai_output');
+  // 改写层：AI 回复保存前改原文（markdownOnly / promptOnly 的脚本不在这里）。
+  if (full.isNotEmpty) {
+    full = applyRegexScripts(full, scripts,
+        placement: 'ai_output',
+        layers: const {RegexLayer.saved},
+        macros: regexMacros);
   }
 
   if (full.trim().isEmpty) {
@@ -1291,6 +1309,31 @@ Future<Preset> _resolvePreset(Map<String, dynamic>? card) async {
 
 /// M2-B5 X光片：registry 各段快照（元数据，不存全文防 provenance 膨胀）。
 /// 空段已由 collectRelative/collectInChat 省略；按 order 排序；全文调试时重算。
+/// 一条历史消息过一遍提示词层（promptOnly）的正则：玩家的话按玩家输入，
+/// 角色的话按 AI 输出。返回新的消息，原消息不改。
+Map<String, dynamic> _promptRegexed(
+    Map<String, dynamic> message, List<Map<String, dynamic>> scripts,
+    {required int depth, required MacroContext macros}) {
+  final role = message['role'];
+  final placement = switch (role) {
+    'user' => 'user_input',
+    'assistant' => 'ai_output',
+    _ => null,
+  };
+  final content = message['content'];
+  if (placement == null || content is! String || content.isEmpty) {
+    return message;
+  }
+  final next = applyRegexScripts(content, scripts,
+      placement: placement,
+      layers: const {RegexLayer.prompt},
+      depth: depth,
+      macros: macros);
+  return identical(next, content) || next == content
+      ? message
+      : {...message, 'content': next};
+}
+
 List<Map<String, dynamic>> promptLayersSnapshot(PromptRegistry registry) {
   final segs = [...registry.collectRelative(), ...registry.collectInChat()];
   segs.sort((a, b) => a.order.compareTo(b.order));

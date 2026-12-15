@@ -79,7 +79,8 @@ class _WorldbookImportPageState extends State<WorldbookImportPage> {
                   WorldbookImportProblem.unknownTopLevelField =>
                     '发现不支持的书级字段，文件未导入。',
                   WorldbookImportProblem.missingName => '世界书名称必须是非空字符串。',
-                  WorldbookImportProblem.invalidEntries => 'entries 必须是数组。',
+                  WorldbookImportProblem.invalidEntries =>
+                    'entries 必须是数组，或酒馆世界书的条目对象。',
                   WorldbookImportProblem.invalidEntry => 'entries 中每一项都必须是对象。',
                   WorldbookImportProblem.duplicateAlias => '发现重复别名或重复字段。',
                   WorldbookImportProblem.unsupportedField => '发现没有等价行为的高级控制字段。',
@@ -161,6 +162,11 @@ class _WorldbookImportPageState extends State<WorldbookImportPage> {
                         style: MuseTypography.label.copyWith(color: palette.ink2)),
                       const SizedBox(height: MuseSpacing.s8),
                       Text('确认后一次性创建全局管理书。条目中的未知扩展会保留，但不承诺引擎行为。', style: MuseTypography.body.copyWith(color: palette.ink2)),
+                      for (final (index, warning) in value.warnings.indexed) ...[
+                        const SizedBox(height: MuseSpacing.s8),
+                        WorldbookNotice(warning,
+                            key: Key('worldbook-import-warning-$index')),
+                      ],
                     ],
                   ),
                 ),

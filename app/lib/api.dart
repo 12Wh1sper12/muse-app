@@ -11,7 +11,7 @@
 //   - api/messages.dart    消息读取/编辑/删除/分支版本
 //   - api/backup.dart      备份导出/导入（全库 JSON）
 //   - api/worldbooks.dart  独立世界书库
-//   - api/novels.dart      小说 + 旧剧本包（共享 scenarios 表）
+//   - api/novels.dart      小说（作品，scenarios 表）
 //   - api/manuscript.dart  手稿章节（写作面 W1/W2/W3）+ creatorBrief
 //   - api/game.dart        游戏侧：角色直开单聊、幂等创建、会话列表
 import 'dart:convert';
@@ -27,6 +27,10 @@ import 'core/db/sqlite_busy_retry.dart';
 import 'core/agent_binding.dart';
 import 'core/card_art.dart';
 import 'core/cards.dart';
+import 'core/multi_character.dart';
+import 'core/regex.dart';
+import 'core/persona.dart';
+import 'core/services/persona_store.dart' as persona_store;
 import 'core/session_contract.dart';
 import 'core/session_model_overrides.dart';
 import 'core/backup_package.dart';
@@ -71,6 +75,10 @@ import 'models.dart';
 
 export 'api/chat_contract.dart';
 export 'api/library_contract.dart';
+export 'core/multi_character.dart';
+export 'core/persona.dart';
+export 'core/regex.dart'
+    show CardRegexScript, RegexLayer, describeCardRegexScripts;
 export 'api/resource_lock.dart' show ResourceWriteLock, resourceWriteLockPath;
 export 'core/agent_binding.dart'
     show
@@ -114,6 +122,7 @@ part 'api/manuscript.dart';
 part 'api/writing.dart';
 part 'api/writing_agent.dart';
 part 'api/writing_agent_execution.dart';
+part 'api/persona.dart';
 
 /// 本地数据访问层（替代 REST ApiClient）。
 class ApiClient {

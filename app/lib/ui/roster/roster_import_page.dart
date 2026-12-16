@@ -10,6 +10,7 @@ import '../theme/muse_shell_tokens.dart';
 import 'card_portrait.dart';
 import 'multi_character_panel.dart';
 import 'regex_scripts_panel.dart';
+import 'web_mode_panel.dart';
 
 /// Imports a SillyTavern card into the library: pick a file or a link,
 /// read the preview, decide the multi-character mark, confirm. Parsing,
@@ -33,6 +34,7 @@ class _RosterImportPageState extends State<RosterImportPage> {
   CardImportOperation? _operation;
   GameCardImportView? _view;
   MultiCharacterMark? _mark;
+  bool _web = false;
   bool _busy = false, _saving = false, _allowDuplicate = false;
   String? _error;
 
@@ -68,6 +70,7 @@ class _RosterImportPageState extends State<RosterImportPage> {
         _operation = operation;
         _view = view;
         _mark = view.suggestedMark;
+        _web = false;
         _allowDuplicate = false;
       });
     } catch (error) {
@@ -98,6 +101,15 @@ class _RosterImportPageState extends State<RosterImportPage> {
     });
     try {
       final saved = await operation.confirm(mark: _mark);
+      var webSaved = true;
+      if (_web) {
+        try {
+          await widget.api.setCardWebSettings(
+              saved.id, const WebCardSettings(enabled: true));
+        } catch (_) {
+          webSaved = false;
+        }
+      }
       final receipt =
           await widget.api.inspectCardImportReceipt(operation.operationId);
       if (!mounted) return;
@@ -110,6 +122,10 @@ class _RosterImportPageState extends State<RosterImportPage> {
                 ? '已存入角色库。'
                 : '已存入角色库。内嵌世界书另存为《$book》。'),
       ));
+      if (!webSaved) {
+        messenger?.showSnackBar(const SnackBar(
+            content: Text('网页模式没能打开，可以在角色详情里再打开。')));
+      }
       Navigator.of(context).pop(saved.id);
     } catch (error) {
       if (!mounted) return;
@@ -198,6 +214,10 @@ class _RosterImportPageState extends State<RosterImportPage> {
                       child: _PreviewBody(
                         view: view,
                         mark: _mark,
+                        web: _web,
+                        onWebChanged: _saving
+                            ? null
+                            : (value) => setState(() => _web = value),
                         onMarkChanged: _saving
                             ? null
                             : (mark) => setState(() => _mark = mark),
@@ -233,6 +253,8 @@ class _PreviewBody extends StatelessWidget {
   final GameCardImportView view;
   final MultiCharacterMark? mark;
   final ValueChanged<MultiCharacterMark>? onMarkChanged;
+  final bool web;
+  final ValueChanged<bool>? onWebChanged;
   final bool allowDuplicate;
   final ValueChanged<bool>? onAllowDuplicate;
   final ValueChanged<String> onOpenDuplicate;
@@ -241,6 +263,8 @@ class _PreviewBody extends StatelessWidget {
     required this.view,
     required this.mark,
     required this.onMarkChanged,
+    required this.web,
+    required this.onWebChanged,
     required this.allowDuplicate,
     required this.onAllowDuplicate,
     required this.onOpenDuplicate,
@@ -357,6 +381,18 @@ class _PreviewBody extends StatelessWidget {
           RegexScriptsPanel(
             key: const Key('roster-import-regex'),
             scripts: view.regexScripts,
+          ),
+        ],
+        if (readWebCardSignals(card) case final signals
+            when signals.isFrontEnd) ...[
+          rule,
+          WebModePanel(
+            key: const Key('roster-import-web'),
+            signals: signals,
+            settings: WebCardSettings(enabled: web),
+            onChanged: onWebChanged == null
+                ? null
+                : (settings) => onWebChanged!(settings.enabled),
           ),
         ],
         if (view.usesStoryVariables || view.usesGlobalVariables) ...[

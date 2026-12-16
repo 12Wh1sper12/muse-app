@@ -62,6 +62,11 @@ WebViewBuilder? debugWebViewBuilder;
 @visibleForTesting
 WebModeEnvironment? debugWebModeEnvironment;
 
+/// The environment pages outside the chat use (the character page's cache
+/// tools): the test stand-in when set, else the app's.
+WebModeEnvironment currentWebModeEnvironment() =>
+    debugWebModeEnvironment ?? defaultWebModeEnvironment();
+
 class _WebModeHostState extends State<WebModeHost> {
   final _runtime = WebRuntime();
   final _settings = <String, Future<WebCardSettings>>{};

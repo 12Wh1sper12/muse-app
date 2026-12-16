@@ -122,7 +122,36 @@
   - 每张卡的 origin：iOS 用 `muse-card://c<哈希>`，Android 用 `https://c<哈希>.muse.invalid`（Android 的自定义协议没有可用的 origin，localStorage 会失效）。
   - 入口页里 `vh` 换成 `--muse-vh` 的倍数，高度由界面传入。桥脚本在库之前运行，提供
     `getCurrentMessageId`、`getLastMessageId`、`errorCatched`。
-- 下一步 1b：接 `flutter_inappwebview`、库副本和清单、请求拦截与缓存、游戏聊天页里的网页块外壳。
+
+**进度（1b，接上 WebView，已完成，待真机核对）**
+
+- 依赖：`flutter_inappwebview` 锁在 6.1.5。没有写原生代码。
+- 离线库：`app/tool/web_libs/build.mjs` 从 npm 固定版本生成 `app/assets/web_libs/`（约 3 MB），
+  带 `manifest.json` 和 `licenses/`。预载酒馆助手那套全局对象（jQuery、jQuery UI 及 touch-punch、lodash、zod、YAML、
+  toastr、Vue 完整版、vue-router、Tailwind 浏览器版、Font Awesome），另备 ES module：vue、pinia、vue-router、zod、yaml、
+  klona、async-wait-until、json5、compare-versions、jsonrepair、marked、dexie。jsDelivr 的镜像域名（testingcf 等）按主域名匹配。
+  **gsap 没放**：它的许可不是开源许可，能否随 Muse 分发要你定；现在卡里用到 gsap 时按普通联网资源处理。
+- 代取和缓存：`application/web_resource_cache.dart`。只走 https 的 GET，只去确认过的域名，跳转每一跳都检查；
+  单个资源上限 16 MB、30 秒超时；按卡分目录、按内容哈希存，放在应用支持目录，不进备份。
+  "检查更新"只把新内容放在一边，用户点"换成新的"才替换。
+- 应答：`application/web_page_server.dart` 按 1a 的放行规则回答网页的每个请求（入口页、库副本、缓存），
+  返回的 HTML / CSS / JS 里再改写地址。`application/web_mode.dart` 管清单、缓存目录和每次打开的 nonce。
+- 界面：`ui/web/`。游戏聊天页里，卡开了网页模式时网页块显示网页（高度跟着网页，最多屏幕的八成），带"源码""全屏"；
+  最新两条 AI 消息里的自动运行，更早的点"运行网页"，同时最多 3 个；打不开时退回代码块并写明原因；
+  `alert` / `confirm` / `prompt` 换成 Muse 的对话框。书页、开场预览照旧显示代码块。
+- 角色库：导入页对前端卡给出说明和"导入后打开网页模式"；角色详情有"网页模式""允许联网资源"
+  （打开时列出卡里的域名请用户确认）、"检查更新""清除已下载的资源"。
+- 测试：`web_libs_manifest_test.dart`、`web_page_server_test.dart`、`web_mode_card_test.dart`、
+  `web_block_view_test.dart`、`game_mode_test.dart` 里一条。测试里的网页视图是替身，CI 测不到平台行为。
+- 和上表不同的地方：回退仍是代码块，没有另算原生面板；聊天页按页面缓存每张卡的开关，在角色详情里改了开关，
+  重新打开聊天后生效。
+- **要在真机上核对的**（CI 做不了）：
+  - Android 开着 `blockNetworkLoads` 时，`shouldInterceptRequest` 的应答还能正常加载；
+  - iOS 的拦截规则挡住 http(s) 和 ws(s)；
+  - 按 1.1 的清单逐项试 `fetch`、`<img>`、WebSocket、WebRTC、表单提交、跳转、`window.open`，应该全部失败；
+  - 同一张卡的 localStorage 重开后还在；
+  - 聊天列表里嵌网页时滚动和键盘是否顺畅。
+- 下一步是第二步（状态型），先做 2a：状态随楼层走。
 
 **和现有部件的衔接**
 

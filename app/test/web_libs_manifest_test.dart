@@ -12,8 +12,9 @@ void main() {
       jsonDecode(File('${dir.path}/manifest.json').readAsStringSync()));
 
   test('every entry has its file and license text', () {
-    final raw = (jsonDecode(File('${dir.path}/manifest.json').readAsStringSync())
-        as Map)['libraries'] as List;
+    final raw =
+        (jsonDecode(File('${dir.path}/manifest.json').readAsStringSync())
+            as Map)['libraries'] as List;
     expect(manifest.libraries, hasLength(raw.length), reason: 'none skipped');
     for (final library in manifest.libraries) {
       expect(File('${dir.path}/${library.file}').existsSync(), isTrue,
@@ -40,25 +41,41 @@ void main() {
     expect(file('https://fastly.jsdelivr.net/npm/pinia/+esm'), 'pinia.esm.js');
     expect(file('https://testingcf.jsdelivr.net/npm/zod/+esm'), 'zod.esm.js');
     expect(file('https://testingcf.jsdelivr.net/npm/zod@4'), 'zod.global.js');
-    expect(file('https://testingcf.jsdelivr.net/npm/vue/dist/vue.runtime.global.prod.min.js'),
+    expect(
+        file(
+            'https://testingcf.jsdelivr.net/npm/vue/dist/vue.runtime.global.prod.min.js'),
         'vue.global.js');
-    expect(file('https://testingcf.jsdelivr.net/npm/vue-router/dist/vue-router.global.prod.min.js'),
+    expect(
+        file(
+            'https://testingcf.jsdelivr.net/npm/vue-router/dist/vue-router.global.prod.min.js'),
         'vue-router.global.js');
-    expect(file('https://testingcf.jsdelivr.net/npm/klona@2.0.6/+esm'), 'klona.esm.js');
+    expect(file('https://testingcf.jsdelivr.net/npm/klona@2.0.6/+esm'),
+        'klona.esm.js');
     expect(file('https://testingcf.jsdelivr.net/npm/async-wait-until'),
         'async-wait-until.esm.js');
-    expect(file('https://testingcf.jsdelivr.net/npm/jquery-ui/themes/base/theme.min.css'),
+    expect(
+        file(
+            'https://testingcf.jsdelivr.net/npm/jquery-ui/themes/base/theme.min.css'),
         'jquery-ui.min.css');
-    expect(file('https://testingcf.jsdelivr.net/npm/@fortawesome/fontawesome-free/css/all.min.css'),
+    expect(
+        file(
+            'https://testingcf.jsdelivr.net/npm/@fortawesome/fontawesome-free/css/all.min.css'),
         'fontawesome.all.min.css');
-    expect(file('https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css'),
+    expect(
+        file(
+            'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css'),
         'fontawesome.all.min.css');
-    expect(file('https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6/webfonts/fa-solid-900.woff2'),
+    expect(
+        file(
+            'https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6/webfonts/fa-solid-900.woff2'),
         'fa-solid-900.woff2');
     expect(manifest.match('https://cdn.jsdelivr.net/npm/vuex'), isNull);
-    expect(manifest.match('https://testingcf.jsdelivr.net/gh/someone/repo/dist/index.html'),
+    expect(
+        manifest.match(
+            'https://testingcf.jsdelivr.net/gh/someone/repo/dist/index.html'),
         isNull);
-    expect(manifest.hosts, containsAll(['cdn.jsdelivr.net', 'testingcf.jsdelivr.net']));
+    expect(manifest.hosts,
+        containsAll(['cdn.jsdelivr.net', 'testingcf.jsdelivr.net']));
   });
 
   test('styles point their fonts and images at /~lib/', () {

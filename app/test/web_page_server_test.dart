@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:muse_app/application/web_mode.dart';
 import 'package:muse_app/application/web_page_server.dart';
 import 'package:muse_app/application/web_resource_cache.dart';
 import 'package:muse_app/core/web/web_card.dart';
@@ -234,6 +235,84 @@ void main() {
               .status,
           403);
       expect(requests.map((r) => r.url.path), ['/missing']);
+    });
+  });
+
+  group('environment', () {
+    WebModeEnvironment env({bool storage = true}) => WebModeEnvironment(
+          loadManifestText: () async => jsonEncode({
+            'libraries': [
+              {
+                'id': 'jquery',
+                'file': 'jquery.min.js',
+                'type': 'script',
+                'preload': true,
+                'urls': ['https://cdn.jsdelivr.net/npm/jquery'],
+              },
+            ],
+          }),
+          loadLibrary: (file) async =>
+              Uint8List.fromList(utf8.encode('//$file')),
+          cacheRoot: () async => storage ? root : null,
+          originStyle: WebOriginStyle.https,
+          client: client,
+        );
+
+    test('a page session serves its entry page and reads its own messages',
+        () async {
+      final page = await env().openPage(
+        cardId: 'card-1',
+        settings: const WebCardSettings(enabled: true),
+        source: '<html><body>hi</body></html>',
+        viewportHeight: 600,
+        messageFloor: 2,
+        lastFloor: 4,
+      );
+      expect(page.entryUrl, startsWith('https://c'));
+      final entry = await page.server.respond('GET', page.entryUrl);
+      final html = utf8.decode(entry!.body);
+      expect(html, contains('<html><body>hi</body></html>'));
+      expect(html, contains('${page.origin.base}/~lib/jquery.min.js'));
+      expect(html, contains(page.nonce));
+      final ready = jsonEncode({'v': 1, 'nonce': page.nonce, 'type': 'ready'});
+      expect(page.read(ready), isA<WebPageReady>());
+      final other = await env().openPage(
+          cardId: 'card-1',
+          settings: const WebCardSettings(enabled: true),
+          source: '',
+          viewportHeight: 600);
+      expect(other.nonce, isNot(page.nonce));
+      expect(other.read(ready), isNull);
+      expect(other.origin.base, page.origin.base,
+          reason: 'one origin per card');
+    });
+
+    test('network resources only with the switch on and storage present',
+        () async {
+      routes['https://files.example-cdn.net/a.png'] = () =>
+          http.Response.bytes([5], 200, headers: {'content-type': 'image/png'});
+      const on = WebCardSettings(
+          enabled: true, network: true, hosts: ['files.example-cdn.net']);
+      final page = await env()
+          .openPage(cardId: 'c', settings: on, source: '', viewportHeight: 600);
+      expect(
+          (await page.server
+                  .respond('GET', 'https://files.example-cdn.net/a.png'))!
+              .body,
+          [5]);
+      final tools = WebCardCacheTools(env(), 'c', on);
+      expect(await tools.cachedUrls(),
+          [Uri.parse('https://files.example-cdn.net/a.png')]);
+      await tools.clear();
+      expect(await tools.cachedUrls(), isEmpty);
+
+      final noStorage = await env(storage: false)
+          .openPage(cardId: 'c', settings: on, source: '', viewportHeight: 600);
+      expect(
+          (await noStorage.server
+                  .respond('GET', 'https://files.example-cdn.net/a.png'))!
+              .status,
+          403);
     });
   });
 }

@@ -318,6 +318,29 @@ void main() {
             reason: 'the list shows the new conversation');
       });
 
+      testWidgets('a second member brings the group-only openings', (t) async {
+        final controller = BookWorkspaceController(api: api, bookId: bookId);
+        await t.runAsync(() async {
+          final lin = await api.createCard({
+            'name': '阿灯',
+            'first_mes': '灯亮了。',
+            'group_only_greetings': ['阿灯看了看在场的每个人。'],
+          });
+          await controller.addFromLibrary(lin['id'] as String);
+          await controller.addFromLibrary(libraryCard);
+        });
+        final members = (await t.runAsync(() => api.listNovelMembers(bookId)))!;
+        final other = members.firstWhere((m) => m.name == '林砚');
+        await pumpBook(t);
+        await tap(t, find.byKey(const Key('book-new-conversation')));
+        expect(find.text('1 / 2'), findsNothing,
+            reason: 'alone, only the solo opening');
+        await tap(t, find.byKey(Key('book-conversation-member-${other.id}')));
+        expect(find.text('1 / 2'), findsOneWidget);
+        await tap(t, find.byKey(Key('book-conversation-member-${other.id}')));
+        expect(find.text('1 / 2'), findsNothing);
+      });
+
       testWidgets('without characters a new conversation asks for one first',
           (t) async {
         await pumpBook(t);

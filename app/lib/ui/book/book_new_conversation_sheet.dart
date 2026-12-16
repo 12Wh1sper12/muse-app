@@ -38,7 +38,7 @@ class _BookNewConversationSheetState extends State<BookNewConversationSheet> {
   String? _error;
 
   Future<GreetingPreview> _load(String cardId) =>
-      GreetingPreview.load(widget.api, cardId);
+      GreetingPreview.load(widget.api, cardId, group: _selected.length > 1);
 
   @override
   void dispose() {
@@ -51,12 +51,18 @@ class _BookNewConversationSheetState extends State<BookNewConversationSheet> {
 
   void _toggle(String id, bool on) {
     setState(() {
+      final wasGroup = _selected.length > 1;
       if (on) {
         if (!_selected.contains(id)) _selected.add(id);
       } else if (_selected.length > 1) {
         _selected.remove(id);
       }
-      if (!_selected.contains(_opener)) _setOpener(_selected.first);
+      if (!_selected.contains(_opener)) {
+        _setOpener(_selected.first);
+      } else if (wasGroup != _selected.length > 1) {
+        // Group-only greetings come and go with the second member.
+        _opening = _load(_opener);
+      }
       _error = null;
     });
   }

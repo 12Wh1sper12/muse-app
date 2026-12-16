@@ -196,7 +196,7 @@
 
 ```bash
 flutter test --no-pub test/<focused_file>.dart          # 迭代时
-flutter test --no-pub --concurrency=4 --enable-vmservice --no-dds   # 全量，约 7 分钟，3921 个
+flutter test --no-pub --concurrency=4 --enable-vmservice --no-dds   # 全量，约 7 分钟，3922 个
 flutter analyze --no-pub --no-fatal-infos               # 允许 info，不能有 warning 和 error
 ```
 

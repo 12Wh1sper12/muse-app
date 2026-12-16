@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muse_app/api.dart';
 import 'package:muse_app/application/game_backstage.dart';
+import 'package:muse_app/application/game_rules.dart';
 import 'package:muse_app/application/chat_workspace.dart';
 import 'package:muse_app/application/game_workspace.dart';
 import 'package:muse_app/application/greeting_preview.dart';
@@ -351,6 +352,58 @@ void main() {
     });
   });
 
+  group('玩法', () {
+    test('story lines follow the 副本 unless they changed a rule', () async {
+      final game = GameWorkspaceController(api: api, gameId: gameId);
+      addTearDown(game.dispose);
+      await game.addFromLibrary(linYan);
+      final member = game.snapshot!.members.single.id;
+      final line = await game.createStoryLine(
+          memberIds: [member], name: '起雾', opening: GameChatOpening.none);
+
+      final rules = GameRulesController(api: api, gameId: gameId);
+      addTearDown(rules.dispose);
+      await rules.load();
+      expect(rules.rules, const GameRules());
+      expect(rules.overriddenStoryLines, 0);
+
+      await rules.save(const GameRules(director: true, actorState: true));
+      expect(rules.rules, const GameRules(director: true, actorState: true));
+      final engine = await api.getGameEngineConfig(line);
+      expect(engine['actor_state_enabled'], isTrue);
+      expect((engine['director'] as Map)['enabled'], isTrue);
+
+      // The story line turns the director off on its own; the 副本 page says
+      // so, and that story line keeps its own value.
+      await api.updateDirector(line, {'enabled': false});
+      await rules.load();
+      expect(rules.overriddenStoryLines, 1);
+      await rules.save(rules.rules!.copyWith(choices: true));
+      final after = await api.getGameEngineConfig(line);
+      expect((after['director'] as Map)['enabled'], isFalse);
+      expect(after['choices_enabled'], isTrue);
+    });
+
+    test('saving keeps the director\'s events', () async {
+      await api.updateNovelGameEngineConfig(gameId, {
+        'director': {
+          'enabled': false,
+          'events': [
+            {'id': 'e1', 'title': '起雾'}
+          ],
+        },
+      });
+      final rules = GameRulesController(api: api, gameId: gameId);
+      addTearDown(rules.dispose);
+      await rules.load();
+      await rules.save(rules.rules!.copyWith(director: true));
+      final director =
+          (await api.getNovelGameEngineConfig(gameId))['director'] as Map;
+      expect(director['enabled'], isTrue);
+      expect(director['events'], hasLength(1));
+    });
+  });
+
   group('副本 page', () {
     Future<void> settle(WidgetTester t, {int rounds = 30}) async {
       for (var i = 0; i < rounds; i++) {
@@ -517,6 +570,16 @@ void main() {
       await settle(t, rounds: 20);
       expect(find.byType(GameChatPage), findsNothing);
       expect(find.byKey(const Key('game-page')), findsOneWidget);
+    });
+
+    testWidgets('玩法 is set from the 副本 page', (t) async {
+      await pumpGame(t);
+      await tap(t, find.byKey(const Key('game-rules-entry')));
+      expect(find.byKey(const Key('game-rules')), findsOneWidget);
+      await tap(t, find.byKey(const Key('game-rule-actor-state')));
+      final config = await t.runAsync(() => api.getNovelGameEngineConfig(gameId));
+      expect(config!['actor_state_enabled'], isTrue);
+      expect(find.byKey(const Key('game-rules-error')), findsNothing);
     });
 
     testWidgets('deleting the 副本 leaves the page', (t) async {

@@ -297,7 +297,7 @@ class GameChatPage extends StatelessWidget {
                 key: Key('game-chat-persona'),
                 icon: Icons.person_outline,
                 title: '玩家设定',
-                subtitle: '{{user}} 的名字和自我介绍',
+                subtitle: '{{user}} 的名字、自我介绍和附加指令',
                 value: 'persona',
               ),
             ],

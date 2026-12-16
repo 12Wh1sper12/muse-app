@@ -40,6 +40,7 @@ import '../agent/projection.dart';
 import '../agent/tools/builtin_readonly.dart';
 import 'character_turn.dart';
 import 'director.dart';
+import '../multi_character.dart'; // 阶段 5 主持席位
 import 'director_batch.dart';
 import 'director_memory.dart'; // C12 导演梗概检查点
 import 'relationships.dart'; // M2-B2 T2 关系系统（规则兜底评估，只读公开流）
@@ -700,6 +701,7 @@ Future<List<SpeakerResult>> _handleUserLegacy(
           rotationIndex: ctx.rotationIndex,
           autoContinue: ctx.autoContinue,
           spokenSinceUser: spokenSinceUser,
+          hostId: hostMemberId(ctx.memberIds, cards),
         );
   final bindings = activeBindings(convRow);
   if (strictModels != null && plan.speakers.isEmpty) {
@@ -1243,6 +1245,7 @@ Future<List<SpeakerResult>> _handleUserLegacy(
           // M2-B4 T3：怀疑台账只进导演轮（角色轮绝不注入）。
           suspicionEntries: suspicionSnapshot,
           idToName: truthNames,
+          castBlock: directorCastBlockFor(ctx.memberIds, cards, truthNames),
           // 剧场模式 A5：全场卡私密 needle——不知情模式下导演 prompt 发前
           // 断言 + 产出 warn（全知模式 runDirectorAgent 内忽略）。
           secretNeedles: collectAllSecretNeedles(cards),

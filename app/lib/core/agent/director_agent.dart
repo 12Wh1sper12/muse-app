@@ -252,8 +252,14 @@ String buildDirectorAgentTurnContext(
   String echoBlock = '',
   List<SuspicionEntry> suspicionEntries = const [],
   Map<String, String> idToName = const {},
+  String castBlock = '',
 }) {
   final buf = StringBuffer();
+
+  // 阶段 5：主持席位（谁负责旁白和配角，谁由别的 Agent 扮演）
+  if (castBlock.isNotEmpty) {
+    buf.writeln(castBlock);
+  }
 
   // cadence 状态（附录-5：公共 writer，单一文案来源）
   writeEventCadenceBlock(buf, config);
@@ -369,6 +375,7 @@ Future<DirectorAgentResult> runDirectorAgent({
   // M2-B4 T3：怀疑台账（只进导演 prompt，绝不进角色轮）。
   List<SuspicionEntry> suspicionEntries = const [],
   Map<String, String> idToName = const {},
+  String castBlock = '',
   CancelToken? cancelToken,
   Future<void> Function()? beforeProvider,
 }) async {
@@ -416,6 +423,7 @@ Future<DirectorAgentResult> runDirectorAgent({
     echoBlock: echoBlock,
     suspicionEntries: suspicionEntries,
     idToName: idToName,
+    castBlock: castBlock,
   );
   final recentMessages = history.length > directorHistoryTail
       ? history.sublist(history.length - directorHistoryTail)

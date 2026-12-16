@@ -29,6 +29,7 @@ import '../presets.dart';
 import '../prompt.dart';
 import '../scoped_summary.dart';
 import '../macro.dart';
+import '../multi_character.dart'; // 阶段 5 主持席位
 import '../persona.dart';
 import '../regex.dart';
 import '../services/key_store.dart';
@@ -506,6 +507,17 @@ Future<SpeakerResult> runCharacterTurn(
   final knownTruthsSectionText = knownTruthsSection(knownTruths);
   if (knownTruthsSectionText.isNotEmpty) {
     registry.set('known_truths', knownTruthsSectionText, order: 66);
+  }
+  // 阶段 5 主持席位：群聊里的主持知道哪些角色由别的 Agent 扮演。
+  if (ctx.memberIds.length > 1 && isHostCard(card)) {
+    final hostPrompt = hostSeatPrompt([
+      for (final id in ctx.memberIds)
+        if (id != sp) input.characterNames[id] ?? id,
+    ]);
+    if (hostPrompt.isNotEmpty) {
+      registry.set('host_seat', expandMacros(hostPrompt, context: macros),
+          order: 85);
+    }
   }
   final extPrompts = card?['extension_prompts'] as List?;
   final overriddenSegments = <String>{};

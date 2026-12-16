@@ -16,6 +16,8 @@ import 'dart:math';
 /// [rotationIndex] round_robin 起点
 /// [autoContinue] round_robin 是否一口气走完整轮
 /// [spokenSinceUser] pooled 策略：最近用户消息后已发言的成员集合
+/// [hostId] 坐主持席位的成员（阶段 5）：natural 下没人被点名时主持先说，
+/// 其余成员照常掷骰；manual 没有指定时默认主持
 /// [random] 可注入（测试固定种子）
 /// 返回 (speakers, newRotationIndex)
 ({List<String> speakers, int newRotationIndex}) planSpeakers({
@@ -28,6 +30,7 @@ import 'dart:math';
   int rotationIndex = 0,
   bool autoContinue = false,
   Set<String> spokenSinceUser = const {},
+  String? hostId,
   Random? random,
 }) {
   final rng = random ?? Random();
@@ -36,7 +39,8 @@ import 'dart:math';
 
   switch (strategy) {
     case 'manual':
-      final sid = speakerOverride ?? members[0];
+      final host = hostId != null && members.contains(hostId) ? hostId : null;
+      final sid = speakerOverride ?? host ?? members[0];
       return (speakers: [sid], newRotationIndex: rotationIndex);
 
     case 'all':
@@ -64,6 +68,23 @@ import 'dart:math';
       }
       if (mentioned.isNotEmpty) {
         return (speakers: mentioned, newRotationIndex: rotationIndex);
+      }
+
+      // 1b) 主持：没人被点名时主持先说（旁白、环境、配角），其余成员掷骰
+      // 决定要不要接话；不兜底，主持已经开口。
+      if (hostId != null && members.contains(hostId)) {
+        final others = members
+            .where((m) => m != hostId && m != lastSpeaker)
+            .toList()
+          ..shuffle(rng);
+        return (
+          speakers: [
+            hostId,
+            for (final mid in others)
+              if (rng.nextDouble() < _talkativenessOf(cards[mid])) mid,
+          ],
+          newRotationIndex: rotationIndex
+        );
       }
 
       // 2) 禁止上一个发言者连续发言

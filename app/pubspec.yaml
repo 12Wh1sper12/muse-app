@@ -21,6 +21,7 @@ dependencies:
   flutter_secure_storage: ^9.2.2    # API key 加密存储（避免 kelivo 明文坑）
   crypto: ^3.0.5                   # MD5（LocalHashEmbedder n-gram 哈希）
   file_picker: ^8.0.0              # 角色卡导入（JSON/PNG 文件选择）
+  flutter_inappwebview: 6.1.5
 
 dev_dependencies:
   analyzer: ^10.2.0                 # Dart AST for the history write guard

@@ -12,6 +12,8 @@ import '../components/muse_components.dart';
 import '../theme/muse_tokens.dart';
 import '../narrative/narrative_text.dart';
 import '../narrative/narrative_style.dart';
+import '../web/web_block_view.dart';
+import '../web/web_view_host.dart' show WebModeScope;
 import 'chat_choices_view.dart';
 import 'chat_design.dart';
 import 'chat_feedback_notice.dart';
@@ -219,8 +221,9 @@ class _ChatReadingViewState extends State<ChatReadingView> {
     String text,
     bool isStreaming,
     Brightness brightness,
-    NarrativeStyle style,
-  ) {
+    NarrativeStyle style, {
+    Widget Function(NarrativeBlock block, int index, Widget fallback)? web,
+  }) {
     final scale = widget.scale;
     if (widget.plain) {
       final parts = text.split('\n\n');
@@ -252,7 +255,12 @@ class _ChatReadingViewState extends State<ChatReadingView> {
         : cache[id] = _MessageProseCache(text, isStreaming);
     return (
       count: document.blocks.length,
-      build: (index) => document.paragraph(index, scale, brightness, style),
+      build: (index) {
+        final paragraph = document.paragraph(index, scale, brightness, style);
+        final block = document.blocks[index];
+        if (web == null || block.kind != BlockKind.web) return paragraph;
+        return web(block, index, paragraph);
+      },
     );
   }
 
@@ -296,6 +304,38 @@ class _ChatReadingViewState extends State<ChatReadingView> {
     );
   }
 
+  /// Web blocks of a character's message become live pages when the page
+  /// puts web mode under the reader (the game chat page) and the card has it
+  /// on; see `ui/web/web_block_view.dart`.
+  Widget Function(NarrativeBlock, int, Widget)? _webBlocks(
+      ChatViewState state, ChatMessage message, int index, String id) {
+    final cardId = message.characterId;
+    if (message.quarantined ||
+        !message.isAssistant ||
+        cardId == null ||
+        widget.look != ChatReadingLook.chat ||
+        WebModeScope.maybeOf(context) == null) {
+      return null;
+    }
+    final messages = state.messages;
+    var newer = 0;
+    for (var i = index + 1; i < messages.length && newer < 2; i++) {
+      if (messages[i].isAssistant && messages[i].variant == null) newer++;
+    }
+    return (block, blockIndex, fallback) => WebBlockView(
+          key: ValueKey('web-block-$id-$blockIndex'),
+          block: block,
+          fallback: fallback,
+          place: WebBlockPlace(
+            cardId: cardId,
+            key: '$id/$blockIndex',
+            messageFloor: index,
+            lastFloor: messages.length - 1,
+            autoRun: newer < 2,
+          ),
+        );
+  }
+
   Widget _messageRow(
     ChatViewState state,
     int index,
@@ -321,7 +361,8 @@ class _ChatReadingViewState extends State<ChatReadingView> {
             depth: state.messages.length - 1 - index) ??
         message.content;
     final prose = _prose(_messageProse, id, shown,
-        isStreaming && !message.quarantined, theme.brightness, style);
+        isStreaming && !message.quarantined, theme.brightness, style,
+        web: _webBlocks(state, message, index, id));
     final paragraphs = Iterable<Widget>.generate(prose.count, prose.build);
     final palette = MusePaletteTheme.of(context);
     final Widget row;

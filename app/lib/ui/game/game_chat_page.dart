@@ -18,6 +18,7 @@ import '../chat/workspace_selector.dart';
 import '../settings/player_persona_page.dart';
 import '../theme/muse_shell_theme_data.dart';
 import '../theme/muse_shell_tokens.dart';
+import '../web/web_mode_host.dart';
 import 'game_backstage_sheet.dart';
 
 /// 游戏模式的聊天页：B 对话流（群聊，带头像和名字）加 C 幕后控制台
@@ -116,37 +117,42 @@ class GameChatPage extends StatelessWidget {
               child: Stack(
                 children: [
                   host.instrumentReader(
-                    ChatReadingView(
+                    WebModeHost(
                       key: ObjectKey(w),
-                      viewportKey: host.readerKey,
-                      tailEndKey: host.tailEndKey,
-                      workspace: w,
-                      look: ChatReadingLook.chat,
-                      pagePalette: true,
-                      onInspectWorldbooks: () => host.configure(w, true),
-                      onConfigureBindings: () =>
-                          host.configure(w, false, focusBindings: true),
-                      onProviderSettings: host.providerSettings,
-                      onUpgrade: host.upgradeIsolation,
-                      onRetainLegacy: host.retainLegacyIsolation,
-                      scroll: host.scroll,
-                      scale: scale,
-                      plain: host.plain,
-                      preferenceNotice: readingFeedback == null
-                          ? null
-                          : Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                              child: Text(
-                                readingFeedback,
-                                key: const Key('reading-result'),
-                                style: MuseShellType.caption
-                                    .copyWith(color: palette.ink2),
+                      api: api,
+                      child: ChatReadingView(
+                        key: ObjectKey(w),
+                        viewportKey: host.readerKey,
+                        tailEndKey: host.tailEndKey,
+                        workspace: w,
+                        look: ChatReadingLook.chat,
+                        pagePalette: true,
+                        onInspectWorldbooks: () => host.configure(w, true),
+                        onConfigureBindings: () =>
+                            host.configure(w, false, focusBindings: true),
+                        onProviderSettings: host.providerSettings,
+                        onUpgrade: host.upgradeIsolation,
+                        onRetainLegacy: host.retainLegacyIsolation,
+                        scroll: host.scroll,
+                        scale: scale,
+                        plain: host.plain,
+                        preferenceNotice: readingFeedback == null
+                            ? null
+                            : Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 10),
+                                child: Text(
+                                  readingFeedback,
+                                  key: const Key('reading-result'),
+                                  style: MuseShellType.caption
+                                      .copyWith(color: palette.ink2),
+                                ),
                               ),
-                            ),
-                      quarantineActions: host.quarantineActions,
-                      userActions: host.messageActions,
-                      actions: (message) =>
-                          ChatReplyActions(workspace: w, message: message),
+                        quarantineActions: host.quarantineActions,
+                        userActions: host.messageActions,
+                        actions: (message) =>
+                            ChatReplyActions(workspace: w, message: message),
+                      ),
                     ),
                   ),
                   Positioned.fill(

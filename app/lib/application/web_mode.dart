@@ -28,6 +28,8 @@ export '../core/web/web_bridge.dart'
         maxWebPageHeight;
 export '../core/web/web_origin.dart'
     show WebOrigin, WebOriginStyle, webCardScheme;
+export '../core/web/web_resources.dart'
+    show WebResourceDecision, Deny, WebDenyReason;
 export 'web_page_server.dart' show WebPageServer, WebPageResponse;
 export 'web_resource_cache.dart'
     show WebResourceUpdate, WebUpdateState, WebFetchFailure;

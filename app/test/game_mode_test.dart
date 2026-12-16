@@ -1,4 +1,5 @@
 // 游戏模式（阶段 5）：副本页、新故事线、从角色库添加角色、主持席位。
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart' show Value;
@@ -11,6 +12,7 @@ import 'package:muse_app/application/game_rules.dart';
 import 'package:muse_app/application/chat_workspace.dart';
 import 'package:muse_app/application/game_workspace.dart';
 import 'package:muse_app/application/greeting_preview.dart';
+import 'package:muse_app/application/web_mode.dart';
 import 'package:muse_app/core/card_art.dart';
 import 'package:muse_app/core/chat/message_version_history.dart';
 import 'package:muse_app/core/db/app_database.dart';
@@ -23,6 +25,8 @@ import 'package:muse_app/ui/game/game_page.dart';
 import 'package:muse_app/ui/library/library_navigation.dart';
 import 'package:muse_app/ui/theme/muse_tokens.dart';
 import 'package:muse_app/ui/theme/muse_shell_tokens.dart';
+import 'package:muse_app/ui/web/web_mode_host.dart';
+import 'package:muse_app/ui/web/web_view_host.dart';
 
 class _MemoryKeys implements KeyStoreBackend {
   final values = <String, String>{};
@@ -570,6 +574,61 @@ void main() {
       await settle(t, rounds: 20);
       expect(find.byType(GameChatPage), findsNothing);
       expect(find.byKey(const Key('game-page')), findsOneWidget);
+    });
+
+    testWidgets('a card with web mode on shows its page in the game chat',
+        (t) async {
+      final views = <WebViewSpec>[];
+      debugWebViewBuilder = (context, spec) {
+        views.add(spec);
+        return const SizedBox(key: Key('fake-web-view'), height: 80);
+      };
+      debugWebModeEnvironment = WebModeEnvironment(
+        loadManifestText: () async => '{"libraries": []}',
+        loadLibrary: (_) async => Uint8List(0),
+        cacheRoot: () async => null,
+        originStyle: WebOriginStyle.https,
+      );
+      addTearDown(() {
+        debugWebViewBuilder = null;
+        debugWebModeEnvironment = null;
+      });
+      const page = '```html\n<html><body>状态栏</body></html>\n```';
+      final line = await t.runAsync(() async {
+        final webCard = (await api.createCard({
+          'name': '面板',
+          'first_mes': page,
+          'extensions': {
+            'muse': {
+              'web': const WebCardSettings(enabled: true).toJson(),
+            },
+          },
+        }))['id'] as String;
+        final plainCard = (await api.createCard(
+            {'name': '旁观', 'first_mes': page}))['id'] as String;
+        final game = GameWorkspaceController(api: api, gameId: gameId);
+        await game.addFromLibrary(webCard);
+        await game.addFromLibrary(plainCard);
+        final members = game.snapshot!.members;
+        final id = await game.createStoryLine(
+          memberIds: [for (final m in members) m.id],
+          name: '面板线',
+          opening: GameChatOpening.firstMes(page),
+          openingCardId:
+              members.singleWhere((m) => m.sourceCardId == webCard).id,
+        );
+        game.dispose();
+        return id;
+      });
+      await pumpGame(t, realChat: true);
+      await tap(t, find.byKey(Key('game-story-line-$line')));
+      await settle(t, rounds: 40);
+      expect(find.byType(GameChatPage), findsOneWidget);
+      expect(find.byKey(const Key('fake-web-view')), findsOneWidget);
+      expect(views.single.entryUrl, endsWith('.muse.invalid/index.html'));
+      final entry =
+          await t.runAsync(() => views.single.respond('GET', views.single.entryUrl));
+      expect(utf8.decode(entry!.body), contains('状态栏'));
     });
 
     testWidgets('玩法 is set from the 副本 page', (t) async {

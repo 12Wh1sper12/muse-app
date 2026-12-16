@@ -12,7 +12,7 @@
 | 正则三层 | `core/regex.dart`，显示层在 `ChatSession.displayContent` | 前端卡的网页几乎都来自**只改显示**的脚本。但替换文本上限 `_maxReplacement = 4096`，前端卡的替换文本常见 10–60 KB，**现在会被直接跳过**。 |
 | 状态引擎 | `core/state/actor_state.dart`、`story_variables.dart`，落在 `conversations.actor_state` 一列 | 酒馆变量 = 演员 `story_vars` 的字段；MVU 路径第一段是角色名时落到那个角色，其余压平成 `a.b.c`。写点只有回合提交（`character_turn.dart` 约 935 行）。 |
 | 私密和隔离 | 卡的 `private` 字段、`core/chat/isolation.dart` 的 `secretNeedles`、`suspicion.dart` 的已揭示真相、导演运行时 | 网页绝不能拿到这些。 |
-| 依赖 | `pubspec.yaml` 里**没有任何 WebView** | 要新增 `webview_flutter`（官方插件），外加一小段 Kotlin / Swift。 |
+| 依赖 | `pubspec.yaml` 里**没有任何 WebView** | 要新增 `flutter_inappwebview`（已定，见第 5 节）。 |
 
 **一个已有的缺口（影响第二步）**：状态只存一列、不随楼层走。从代码看，重新生成或滑到别的版本时
 `actor_state` 不回退（`story_variables_test.dart` 也没有覆盖这种情况），所以 `_.add` 类命令在
@@ -48,33 +48,38 @@
 
 ### 1.1 隔离容器（三步通用）
 
-- WebView 用 `loadHtmlString`，基址为空（不透明源），不给文件、内容提供者、定位、相机、麦克风权限；
-  `window.open`、下载、跳转一律拦（`NavigationDelegate` 只放行初次加载）；`alert/confirm/prompt`
-  改成 Muse 自己的提示或直接吞掉。
-- **断网三层**：
-  1. 原生：Android `WebSettings.setBlockNetworkLoads(true)`；iOS 加一条 `WKContentRuleList`
-     拦 `http(s)`/`ws(s)` 全部请求。
-  2. 注入 CSP：`default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline';
-     img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'`。
-     卡自带的 CSP 只会更严（多条策略取交集），放不宽。
-  3. 桥脚本在卡的脚本之前运行，删掉 `RTCPeerConnection`、`WebSocket`、`EventSource`、
-     `navigator.sendBeacon`（CSP 管不到 WebRTC）。
-- **常用库离线副本**：放在 `app/assets/web_libs/`，附 `manifest.json`（CDN 地址模式 → 文件 → 版本 →
-  许可）。组装 HTML 时把命中的 `<script src>` / `<link href>` 换成内联内容，**WebView 自身永远不联网**。
-  第一批候选：jQuery、Vue 3、lodash、Chart.js、anime.js / GSAP、marked、DOMPurify、Font Awesome
-  Free（字体转 data URI）、Tailwind Play CDN 脚本。合计约 2–3 MB，以第三步前的统计为准增删。
-- **按卡允许公共 CDN**（已定，带风险提示）：不放开 WebView 的网络，而是由 Muse 在 Dart 侧按卡的
-  白名单下载、按哈希缓存，再内联进去。代价：运行时动态 `import()`、`fetch()` 拿资源仍然不行。
-  远程图片（已定）：默认显示占位，旁边一键"允许这张卡的外部图片"；按卡一个开关，不列主机。允许后由 Muse 代取，
-  而且只代取组装时 HTML 里写死的地址，网页运行时用脚本拼出来的地址不代取。
-  缓存不进备份，恢复后重新下载。
+按第 5 节已定的第 1、4 条（统计后定）重写；原来的"内联 + 不透明源"做法见第 8.4 节为什么不够用。
+
+- **WebView 用 `flutter_inappwebview`**，锁定版本。不给文件、内容提供者、定位、相机、麦克风权限；
+  `window.open`、下载、跳转一律拦（只放行页面自己的初次加载）；`alert/confirm/prompt` 改成 Muse 自己的对话框。
+- **每张卡一个源**：网页从自定义协议加载，比如 `muse-card://<卡的 id>/index.html`，由 Muse 按请求返回内容。
+  这样 localStorage 能用，而且按卡隔开（统计里 11/20 用到）。存储跟着卡走，不进备份。
+- **网页框自己永远不联网**，所有请求都交给 Muse：
+  1. 原生关网：Android 打开禁网开关（`blockNetworkLoads`），iOS 用内容拦截规则拦掉 `http(s)` / `ws(s)`。
+  2. 请求改道：Android 拦截全部请求；iOS 的 WKWebView 拦不了 https，所以 Muse 返回的 HTML / JS / CSS 文本里，
+     CDN 和卡里出现过的主机的地址一律改写成自定义协议，再加一份 import map 把这些主机的前缀映射过去，
+     桥脚本里再改写 `$.fn.load`、`fetch`、`XMLHttpRequest`，让运行时拼出来的地址也走 Muse。
+  3. 注入 CSP，只允许自定义协议、`data:`、`blob:` 和内联脚本，`connect-src` 不放外网。卡自带的 CSP 只会更严。
+  4. 桥脚本在卡的脚本之前运行，删掉 `RTCPeerConnection`、`WebSocket`、`EventSource`、`navigator.sendBeacon`
+     （CSP 管不到 WebRTC，统计里也没有卡用 WebSocket）。
+- **常用库离线副本**：放在 `app/assets/web_libs/`，附 `manifest.json`（地址模式 → 文件 → 版本 → 许可）。
+  预置酒馆助手那一套全局对象（jQuery、jQuery UI、lodash、zod、Vue、vue-router、toastr、YAML、Font Awesome、
+  Tailwind），另带统计里常见的 ES module 依赖（pinia、async-wait-until、klona、zod、json5、compare-versions、
+  jsonrepair、gsap、marked）。请求命中 manifest 的直接从安装包返回，不用开"允许联网资源"。
+- **按卡"允许联网资源"**（已定）：一个开关，图片、界面代码、库一起管，默认关。
+  - 打开时把这张卡里出现过的主机自动提出来列给用户看；只取这些主机，只允许 GET。
+  - 第一次取到就按内容哈希缓存，之后一直用缓存，**不自动更新**；角色详情里有"检查更新"按钮，
+    取到新内容时提示有变化，由用户决定用不用。
+  - 关着时：网页照常运行，取不到的资源返回失败；远程图片显示占位，旁边一键打开这个开关。
+    界面整个要从网上拉的卡显示回退面板，并提示"这张卡的界面要从网上加载"。
+  - 缓存不进备份，恢复后重新下载。
 - **只让最新一两层真正运行**：最新两条 AI 消息里的网页块是活的；更早的显示回退（原生面板），
   带"运行"按钮，点了临时运行，同时最多 3 个活的 WebView（最久没看的先停）。
 
 ### 1.2 每张卡单独打开
 
 - 开关存在卡 JSON 的 `extensions.muse.web`（和 `multi_character`、`seat` 同处），**不改数据库结构**，
-  随卡片修订和备份走。形状：`{enabled, cdn_hosts: [...], external_media: bool, interactive: bool}`。
+  随卡片修订和备份走。形状：`{enabled, network: bool, hosts: [...], interactive: bool}`；`hosts` 是打开"允许联网资源"时列给用户、用户确认过的主机。
 - 改开关沿用正则开关的做法（`cardRegexTogglePatch` → 存成新修订）。角色库里改的是原卡；作品里的
   复制品在角色详情里单独改，互不影响（和"角色进作品是复制"一致）。
 - 导入页识别前端卡（显示层正则的替换文本里有 `<script>` / `<html>` / `<body>`，或扩展里带酒馆助手
@@ -87,18 +92,20 @@
 
 | 改哪里 | 做什么 |
 | --- | --- |
-| `pubspec.yaml` | 加 `webview_flutter`（含 android / wkwebview 实现）；加 `assets/web_libs/`。 |
+| `pubspec.yaml` | 加 `flutter_inappwebview`（锁定版本）；加 `assets/web_libs/`。 |
 | `core/regex.dart` | 显示层的替换文本上限放宽到 256 KB（改写层、提示词层保持 4 KB，避免撑大存储和提示词）；`_maxInput`、`_maxOutput` 对显示层相应放宽。显示层结果已经按 (角色, 原文, 深度) 缓存。 |
 | `core/chat/narrative_parser.dart` | 新增 `BlockKind.web`：① 代码围栏内容含 `<html` / `<body` / `<!DOCTYPE`（和酒馆助手的判定一致）；② 正文里以 `<!DOCTYPE` / `<html>` 开头的块。块里留原文 `source`，另附回退用的 `panel`（用现有 `parseHtmlPanel` 算好）。流式中（`streamOpen`）只给回退，定稿后才可能变成网页。 |
 | `core/web/web_card.dart`（新） | 读写 `extensions.muse.web`；`isFrontendCard(card)` 导入时识别。 |
-| `core/web/web_document.dart`（新） | 组装沙箱 HTML：插 CSP、插桥脚本、按 manifest 内联库、去掉外链（图片换占位）。纯字符串处理，输入库内容的 map，不读文件。 |
+| `core/web/web_document.dart`（新） | 组装入口页：插 CSP、import map、桥脚本，预置全局库；改写返回文本里的外部地址。纯字符串处理，不读文件。 |
+| `core/web/web_resources.dart`（新） | 请求怎么答：命中 manifest 的给安装包里的副本；卡的主机在允许名单里且开关打开的去缓存找，没有再取（只 GET）；其余一律失败。从卡里提主机。纯 Dart，取网和读文件由调用方注入。 |
+| `application/web_resource_cache.dart`（新） | 按内容哈希存取远程资源、"检查更新"比对；用 `http` 包取网，存在应用数据目录。 |
 | `core/web/web_bridge.dart`（新） | 桥协议的骨架。这一步只有 `ready`、`resize(height)`、`log`（只进调试日志）；每个 WebView 带随机 nonce，不带的消息丢掉。 |
 | `ui/narrative/narrative_text.dart` | `BlockKind.web` 交给外面传进来的 `webBlockBuilder`；没传（旧页面、书页、预览）就画回退。 |
 | `ui/web/web_card_view.dart`（新） | WebView 外壳：高度跟着 `resize` 走（有上限，超出内部滚动）、加载中占位、出错退回原生面板、"源码"和"全屏"按钮。 |
 | `ui/web/web_runtime.dart`（新） | 活跃层判定（离最新的 AI 消息距离 ≤ 1）和最多 3 个活实例的 LRU。 |
 | `ui/chat/chat_reading_view.dart` | 只在游戏聊天页（`ChatReadingLook.chat` 且新外壳）传 `webBlockBuilder`；按消息的 `characterId` 找卡、看开关。写作模式的书页先只给回退和"全屏打开"。 |
-| `ui/roster/roster_import_page.dart`、角色详情 | 前端卡提示、开关、风险说明、外部图片开关、CDN 白名单编辑。 |
-| 原生 | Android：`MainActivity` 里通过 `WebViewFlutterAndroidExternalApi.getWebView` 拿到实例，关网络、关文件访问。iOS：通过 `FWFWebViewFlutterWKWebViewExternalAPI` 拿到实例，装 `WKContentRuleList`。用一个小的方法通道由 Dart 在创建后调用。 |
+| `ui/roster/roster_import_page.dart`、角色详情 | 前端卡提示、网页开关、"允许联网资源"开关（打开时列出主机）、"检查更新"、风险说明。 |
+| 原生 | 预计不用写：禁网、内容拦截规则、自定义协议都由插件提供。开工时先按锁定的版本核对接口，缺哪样再补一小段 Kotlin / Swift。 |
 
 **和现有部件的衔接**
 
@@ -109,18 +116,19 @@
 - **状态引擎**：这一步不碰。网页里看到的数字只能是正则替换时已经写进 HTML 的文本（比如用
   `{{getvar}}`——注意现在正则替换文本里的变量宏还没接，见第 3 节）。
 
-**测试**：解析器识别（围栏、裸文档、流式、关掉时回退）；`web_document` 的 CSP、内联、外链剥离、
-nonce；显示层上限只对显示层放宽；导入识别；聊天页用替身 WebView 工厂断言"活跃层才建实例、超过 3 个
+**测试**：解析器识别（围栏、裸文档、流式、关掉时回退）；`web_document` 的 CSP、import map、地址改写、
+nonce；`web_resources` 的放行和拒绝（manifest、允许名单、非 GET、开关关着）；缓存命中和"检查更新"；显示层上限只对显示层放宽；导入识别；聊天页用替身 WebView 工厂断言"活跃层才建实例、超过 3 个
 会停最旧的、关掉开关显示原生面板"。真机上的断网要人工核对：准备一张测试页，逐项尝试 `fetch`、
 `<img src=http…>`、WebSocket、WebRTC、表单提交、跳转、`window.open`，全部应失败。
 
-**工作量**：约 2.5k–3.5k 行（含测试）+ 两段各约 50–80 行原生代码 + 库副本整理和许可文件。
+**工作量**：约 3.5k–5k 行（含测试，含请求拦截、代取和缓存）+ 库副本整理和许可文件；原生代码预计不用写。
 
 **风险**
 
 - 聊天列表里嵌平台视图（Android hybrid composition）滚动可能掉帧、键盘弹起时重排。缓解：只活两层、
   限高、提供全屏打开；真机效果不好时退为"点开全屏看"，列表里只放回退卡片。
-- 插件的外部接口在版本间变过名字，要锁版本；原生关网这层只能真机验证，CI 测不到。
+- `flutter_inappwebview` 依赖大、版本间接口变过，要锁版本；关网和请求改道只能真机验证，CI 测不到。
+- iOS 上运行时拼出来的地址要靠桥脚本改道，漏掉的写法会请求失败（不会联网，只是显示不全）。
 - 不同 WebView 内核版本对 CSP 的支持有差异（老 Android System WebView），以原生关网为主、CSP 为辅。
 - Tailwind Play CDN 是运行时编译，体积大、首屏慢。
 
@@ -224,20 +232,17 @@ nonce；显示层上限只对显示层放宽；导入识别；聊天页用替身
 
 ### 用户的决定
 
-待定：
-
-1. WebView 选型：官方 `webview_flutter` + 少量原生代码，还是第三方 `flutter_inappwebview`（自带请求拦截）。
-   **等 15–20 张卡的统计出来再定**：如果卡普遍用 ES module 从 CDN 引入，需要拦截请求，倾向后者（见第 6.5 节）。
-   统计已出（第 8 节）：**建议用 `flutter_inappwebview`**，等你确认。
-
 已定（2026-12-16）：
 
+1. WebView **用 `flutter_inappwebview`**（统计后定，理由见第 8.4 节）：要能拦下网页的请求交给 Muse 代取，
+   还要每张卡一个自定义协议的源。
 2. 写作模式的书页里，网页块**只给"全屏打开"**，阅读区保持原生排版；游戏聊天页仍内嵌，并像酒馆助手那样
    把 `vh` 换成可视区高度。
 3. 状态随楼层（2a）**放在第二步做**，按 MVU 的做法**每层每个版本存一份快照**放在 `provenance` 里，不做操作重放。
-4. （统计后建议重新定，见第 8.5 节）远程图片**按卡一个开关、不列图床**，默认显示占位，允许按钮就在占位图旁边；由 Muse 代取，只取 HTML 里
-   写死的地址。
-5. 兼容层做多全：**按统计按需做**。先做 15–20 张卡统计里真正用到的接口，之后按需增补；
+4. 远程资源**按卡一个"允许联网资源"开关**（统计后改定，替换原来"只代取 HTML 里写死的图片地址"）：图片、界面代码、
+   库一起管；只取卡里出现过的主机，打开时列给用户看；只允许 GET；第一次取到就缓存，不自动更新，提供"检查更新"按钮。
+   远程图片取不到时显示占位，打开开关的按钮就在占位图旁边。
+5. 兼容层做多全：**按统计按需做**。先做统计里真正用到的接口（第一批见第 8.6 节），之后按需增补；
    不一开始就把第 7.3 节的第一、二类做齐。
 
 ### 验证
@@ -468,7 +473,7 @@ Tailwind 3、YAML 3（单位：部，共 20 部）；另有 8 部的世界书或
 
 ### 8.5 对已定事项和方案的影响
 
-1. **远程图片（已定第 4 条）需要重新定。** 原定"只代取 HTML 里写死的地址"，但代码里拼地址的有 11 部，
+1. **远程图片（原定第 4 条）已按此改定，见第 5 节。** 原定"只代取 HTML 里写死的地址"，但代码里拼地址的有 11 部，
    比写死的 7 部还多；而且至少 7 部的界面代码本身就是从作者仓库现拉的，对卡作者来说这道限制已经挡不住什么。
    建议改成：**按卡一个"允许联网资源"开关**（图片、界面代码、库一起管），Muse 代取，但只取这张卡里出现过的主机
    （自动从卡里提出来，打开开关时列给用户看），只允许 GET，按哈希缓存。真正挡住泄露的是桥：拿不到密钥、

@@ -151,6 +151,11 @@ class _GameBackstageSheetState extends State<GameBackstageSheet> {
             const _Body('角色还没有秘密、状态或被人怀疑。', muted: true),
           for (final character in snapshot.characters)
             if (!character.isEmpty) _CharacterCard(character: character),
+          if (snapshot.variables.isNotEmpty) ...[
+            const _Heading('故事变量'),
+            for (final entry in snapshot.variables.entries)
+              _Field(entry.key, entry.value),
+          ],
           const SizedBox(height: 20),
           Row(
             children: [

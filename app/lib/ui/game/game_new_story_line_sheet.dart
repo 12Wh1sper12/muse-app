@@ -122,6 +122,8 @@ class _GameNewStoryLineSheetState extends State<GameNewStoryLineSheet> {
         name: name.isEmpty ? '新故事线' : name,
         speakerStrategy: _selected.length > 1 ? _strategy : null,
         opening: opening,
+        openingVersions: preview?.savedVersions ?? const [],
+        initialVariables: preview?.selectedVariables ?? const {},
         openingCardId: opening.kind == GameOpeningKind.none ? null : _opener,
         managedBookSelections: {
           for (final id in _selected)

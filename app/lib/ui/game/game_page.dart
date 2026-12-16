@@ -17,6 +17,7 @@ import '../theme/muse_shell_tokens.dart';
 import '../worldbooks/worldbook_management_page.dart';
 import 'game_chat_page.dart';
 import 'game_new_story_line_sheet.dart';
+import 'game_rules_page.dart';
 
 /// Opens one story line's chat. The default opens [GameChatPage].
 typedef GameChatOpener = Future<void> Function(
@@ -239,6 +240,11 @@ class _GamePageState extends State<GamePage> {
             novelName: _name,
           ),
         ));
+      });
+
+  Future<void> _openRules() => _guarded(() async {
+        await Navigator.of(context).push<void>(museShellRoute(context,
+            (_) => GameRulesPage(api: widget.api, gameId: widget.gameId)));
       });
 
   Future<void> _openPersona() => _guarded(() async {
@@ -472,13 +478,25 @@ class _GamePageState extends State<GamePage> {
             onTap: _openWorldbooks,
           ),
           ListTile(
+            key: const Key('game-rules-entry'),
+            enabled: !_opening,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+            leading: Icon(Icons.casino_outlined, color: palette.ink2),
+            title: Text('玩法',
+                style: MuseShellType.body.copyWith(color: palette.ink)),
+            subtitle: Text('导演、角色状态、选项和检定，故事线默认跟着这里',
+                style: MuseShellType.caption.copyWith(color: palette.ink3)),
+            trailing: Icon(Icons.chevron_right, color: palette.ink3),
+            onTap: _openRules,
+          ),
+          ListTile(
             key: const Key('game-persona'),
             enabled: !_opening,
             contentPadding: const EdgeInsets.symmetric(horizontal: 20),
             leading: Icon(Icons.person_outline, color: palette.ink2),
             title: Text('玩家设定',
                 style: MuseShellType.body.copyWith(color: palette.ink)),
-            subtitle: Text('{{user}} 的名字和自我介绍，所有副本共用',
+            subtitle: Text('{{user}} 的名字、自我介绍和附加指令，所有副本共用',
                 style: MuseShellType.caption.copyWith(color: palette.ink3)),
             trailing: Icon(Icons.chevron_right, color: palette.ink3),
             onTap: _openPersona,

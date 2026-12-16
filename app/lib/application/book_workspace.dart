@@ -121,11 +121,14 @@ class BookWorkspaceController extends ObservableState {
       api.cardManagedWorldbookId(cardId);
 
   /// Starts a conversation with [memberIds]. [opening] is saved as the
-  /// first message, as the preview showed it.
+  /// first message, as the preview showed it;
+  /// [openingVersions] (the preview's other openings) become its versions.
   Future<String> createConversation({
     required List<String> memberIds,
     required String name,
     required GameChatOpening opening,
+    List<GameChatOpening> openingVersions = const [],
+    Map<String, Object?> initialVariables = const {},
     String? openingCardId,
     Map<String, String?>? managedBookSelections,
   }) =>
@@ -137,6 +140,8 @@ class BookWorkspaceController extends ObservableState {
           mode: memberIds.length > 1 ? 'group' : 'single',
           speakerStrategy: 'manual',
           opening: opening,
+          openingVersions: openingVersions,
+          initialVariables: initialVariables,
           openingCardId: openingCardId,
           managedBookSelections: managedBookSelections,
         );

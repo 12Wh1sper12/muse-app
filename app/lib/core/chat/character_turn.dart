@@ -38,6 +38,7 @@ import '../util.dart';
 import '../worldbook.dart';
 import '../game_engine.dart';
 import '../state/actor_state.dart' as state;
+import '../state/story_variables.dart';
 import 'game_engine_store.dart';
 import '../state/dice_check.dart';
 import 'context_truncate.dart';
@@ -261,6 +262,9 @@ class CharacterTurnInput {
   final Map<String, dynamic>? card; // 卡 JSON（调用方预加载）
   /// 玩家设定：{{user}} 的名字与发给模型的自我介绍。
   final PlayerPersona player;
+
+  /// 全局附加指令，和 [player] 在同一次偏好读取里拿到。
+  final GlobalInstruction instruction;
   final GenerationContext ctx; // 会话级上下文
   final String defaultProvider;
   final String chatText; // turnHistory 内容拼接（世界书/记忆检索用）
@@ -315,6 +319,7 @@ class CharacterTurnInput {
     this.directorVisiblePrompt,
     this.card,
     this.player = const PlayerPersona(),
+    this.instruction = const GlobalInstruction(),
     required this.ctx,
     required this.defaultProvider,
     required this.chatText,
@@ -377,8 +382,12 @@ Future<SpeakerResult> runCharacterTurn(
           projection: input.projection,
         ))
       : regexedHistory;
+  // 酒馆变量：本故事线的 actors.story_vars。卡片、世界书和注里的写宏在
+  // 组提示词时记下，回复存下时一起落库；之前的消息每轮都会重新展开，只读。
+  final variables = StoryVariables.fromActorState(
+      input.gameEngineJson['actor_state']);
   final macros = promptMacroContext(card ?? const {}, input.player,
-      promptHistory.cast<Map<String, Object?>>());
+      promptHistory.cast<Map<String, Object?>>(), variables.readOnly);
 
   // 5a 卡/modelName/preset 解析（会话参数 applyTo 覆盖）
   final frozen = input.frozenModel;
@@ -557,6 +566,8 @@ Future<SpeakerResult> runCharacterTurn(
     authorsNote: authorsNote,
     persona: persona,
     player: input.player,
+    instruction: input.instruction,
+    variables: variables,
     truncate: input.truncator,
     maxContextTokens: contextWindow,
   );
@@ -918,6 +929,38 @@ Future<SpeakerResult> runCharacterTurn(
     // B10 检定双轨：结果文本不再 append 进 full（旧行为会把骰子数学写进
     // messages → turnHistory → 下轮 prompt/记忆 ingest）。保留到 turn 末尾
     // 落 variant='dice_check' 旁路行（只进玩家渲染，上下文读取方全过滤）。
+  }
+
+  // 酒馆变量的写宏和 MVU 更新命令：和上面的状态更新落到同一列，不看角色状态
+  // 开关（卡片自己用变量）。被拦截的回复不改状态。
+  if (!quarantined) {
+    final mvu = parseMvuCommands(rawOutput);
+    final ops = [
+      ...variables.ops,
+      ...mvuOps(mvu,
+          actorIdsByName: actorIdsByName(ctx.memberIds,
+              {if (card != null) sp: card}, input.characterNames)),
+    ];
+    if (ops.isNotEmpty) {
+      final row = await (db.select(db.conversations)
+            ..where((t) => t.id.equals(sessionId)))
+          .getSingleOrNull();
+      final Object? current = row?.actorState == null
+          ? null
+          : decodeDict(row!.actorState);
+      final settled = settleAdds(current, ops);
+      await write(() =>
+          writeActorState(db, sessionId, applyStoryOps(current, settled)));
+      events?.onActorStateUpdate(settled
+          .map((op) => {
+                'actor_id': op.actorId,
+                'field': op.fieldId,
+                'op': op.op.name,
+                'value': op.value,
+                if (op.reason.isNotEmpty) 'reason': op.reason,
+              })
+          .toList());
+    }
   }
 
   // 5l.5 内容规则检查（对齐 denova reviewer 的 grep 检查层）。

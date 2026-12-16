@@ -372,6 +372,25 @@ void main() {
         await tap(t, find.byKey(const Key('persona-save')));
         expect((await t.runAsync(api.playerPersona))!.name, '阿澄');
       });
+
+      testWidgets('the player settings save a global instruction with a depth',
+          (t) async {
+        await t.pumpWidget(MaterialApp(home: PlayerPersonaPage(api: api)));
+        await settle(t, rounds: 10);
+        await t.enterText(find.byKey(const Key('global-instruction')), '保持简短');
+        await t.enterText(
+            find.byKey(const Key('global-instruction-depth')), '2');
+        await tap(t, find.byKey(const Key('persona-save')));
+        final prefs = (await t.runAsync(api.promptPreferences))!;
+        expect(prefs.instruction,
+            const GlobalInstruction(content: '保持简短', depth: 2));
+
+        await t.enterText(
+            find.byKey(const Key('global-instruction-depth')), '深');
+        await tap(t, find.byKey(const Key('persona-save')));
+        expect(find.byKey(const Key('persona-error')), findsOneWidget);
+        expect((await t.runAsync(api.promptPreferences))!.instruction.depth, 2);
+      });
     });
 
     group('book chat page', () {

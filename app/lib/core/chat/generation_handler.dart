@@ -54,6 +54,7 @@ import 'strict_turn_models.dart';
 import 'worldbook_scope.dart';
 import 'worldbook_snapshot.dart';
 import '../state/actor_state.dart';
+import '../state/story_variables.dart';
 import 'story_line.dart'; // defaultStoryLineId + decodeStoryLineState
 import '../turn_coordinator.dart';
 import '../turn_snapshot.dart';
@@ -764,8 +765,9 @@ Future<List<SpeakerResult>> _handleUserLegacy(
         turnSnapshotDigest({'operation': logicalOperationId}).substring(0, 8),
         radix: 16));
   }
-  // 玩家设定一轮读一次，本轮每个发言角色用同一份。
-  final player = await readPlayerPersona();
+  // 玩家设定和全局附加指令一轮读一次（同一条偏好），本轮每个发言角色用同一份。
+  final promptPrefs = await readPromptPreferences();
+  final player = promptPrefs.player;
   final selectedSpeakers = {
     for (final owner in plan.speakers)
       owner: (
@@ -1412,7 +1414,8 @@ Future<List<SpeakerResult>> _handleUserLegacy(
   if (gameEngineJson['actor_state_enabled'] == true) {
     final actorState = gameEngineJson['actor_state'] as Map<String, dynamic>?;
     final actors = (actorState?['actors'] as Map<String, dynamic>?) ?? {};
-    if (actors.isEmpty) {
+    // 故事变量（酒馆变量 / MVU）不算角色：只有它时照样初始化角色。
+    if (actors.keys.every((id) => id == storyVariablesActorId)) {
       // 用户未自定义模板时，用默认 5 套模板（与 buildGameEnginePrompt 一致）。
       var system = (gameEngineJson['actor_state_system'] != null &&
               gameEngineJson['actor_state_system'] is Map<String, dynamic>)
@@ -1425,6 +1428,10 @@ Future<List<SpeakerResult>> _handleUserLegacy(
           : bootstrapActorsFromMembers(system, cards);
       final bootActors =
           (bootstrapped['actors'] as Map<String, dynamic>?) ?? const {};
+      if (actors[storyVariablesActorId] case final vars?
+          when bootActors.isNotEmpty) {
+        bootActors[storyVariablesActorId] = vars;
+      }
       if (bootActors.isNotEmpty) {
         // v11：当前值单源存 actor_state 列。不再整块写 blob——
         // directorAgentEnabled/reviewer 不可能被抹（Bug A 根治）。
@@ -1432,6 +1439,22 @@ Future<List<SpeakerResult>> _handleUserLegacy(
         gameEngineJson = Map<String, dynamic>.from(gameEngineJson)
           ..['actor_state'] = bootstrapped;
       }
+    }
+  }
+
+  // MVU 的初始值（世界书里注释带 [initvar] 的条目）：故事线第一次用到变量时
+  // 载入一次，之后由写宏和更新命令改。
+  if (!hasStoryVariables(gameEngineJson['actor_state'])) {
+    final initial = mvuInitialOps([
+      ...worldbookScope.sessionScanEntries(),
+      for (final id in ctx.memberIds) ...worldbookScope.characterScanEntries(id),
+    ], actorIdsByName: actorIdsByName(ctx.memberIds, cards, characterNames));
+    if (initial.isNotEmpty) {
+      final current = gameEngineJson['actor_state'];
+      final initialized = applyStoryOps(current, settleAdds(current, initial));
+      await write(() => writeActorState(db, sessionId, initialized));
+      gameEngineJson = Map<String, dynamic>.from(gameEngineJson)
+        ..['actor_state'] = initialized;
     }
   }
 
@@ -1578,6 +1601,7 @@ Future<List<SpeakerResult>> _handleUserLegacy(
         cardRevisionId: bindings[sp],
         card: card,
         player: player,
+        instruction: promptPrefs.instruction,
         ctx: ctx,
         defaultProvider: defaultProvider,
         chatText: chatText,

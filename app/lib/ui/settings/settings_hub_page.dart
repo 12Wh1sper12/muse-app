@@ -234,7 +234,7 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
                         key: const Key('settings-persona'),
                         icon: Icons.person_outline,
                         title: '玩家设定',
-                        subtitle: '{{user}} 的名字和自我介绍',
+                        subtitle: '{{user}} 的名字、自我介绍和附加指令',
                         onTap: () => _push(PlayerPersonaPage(api: api),
                             '/settings/persona'),
                       ),

@@ -1,5 +1,7 @@
 import '../api.dart';
 import '../core/chat/suspicion.dart' show suspicionStageLabels;
+import '../core/state/story_variables.dart'
+    show formatVariable, storyVariablesIn;
 import 'observable.dart';
 
 /// One character as the backstage sees it: what the others must not know,
@@ -48,6 +50,10 @@ class GameBackstageSnapshot {
   final String plan, worldState, location, event;
   final List<BackstageCharacter> characters;
 
+  /// 故事变量: the card's SillyTavern variables and MVU values that belong to
+  /// no character, as text.
+  final Map<String, String> variables;
+
   const GameBackstageSnapshot({
     required this.directorEnabled,
     required this.directives,
@@ -56,6 +62,7 @@ class GameBackstageSnapshot {
     required this.location,
     required this.event,
     required this.characters,
+    this.variables = const {},
   });
 
   bool get hasScene =>
@@ -129,6 +136,10 @@ class GameBackstageSnapshot {
       location: text(desk['current_location']),
       event: text(desk['current_event']),
       characters: characters,
+      variables: {
+        for (final e in storyVariablesIn(engine['actor_state']).entries)
+          e.key: formatVariable(e.value),
+      },
     );
   }
 }

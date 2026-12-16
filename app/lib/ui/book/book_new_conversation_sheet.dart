@@ -115,6 +115,8 @@ class _BookNewConversationSheetState extends State<BookNewConversationSheet> {
         memberIds: List.of(_selected),
         name: name.isEmpty ? '新对话' : name,
         opening: opening,
+        openingVersions: preview?.savedVersions ?? const [],
+        initialVariables: preview?.selectedVariables ?? const {},
         openingCardId: opening.kind == GameOpeningKind.none ? null : _opener,
         managedBookSelections: {
           for (final id in _selected)

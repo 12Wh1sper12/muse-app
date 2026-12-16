@@ -493,7 +493,7 @@ class _BookPageState extends State<BookPage> {
             leading: Icon(Icons.person_outline, color: palette.ink2),
             title: Text('玩家设定',
                 style: MuseShellType.body.copyWith(color: palette.ink)),
-            subtitle: Text('{{user}} 的名字和自我介绍，所有书共用',
+            subtitle: Text('{{user}} 的名字、自我介绍和附加指令，所有书共用',
                 style: MuseShellType.caption.copyWith(color: palette.ink3)),
             trailing: Icon(Icons.chevron_right, color: palette.ink3),
             onTap: _openPersona,

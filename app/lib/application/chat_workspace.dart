@@ -700,12 +700,26 @@ class ChatWorkspace extends ObservableState {
         providers: providers);
   }
 
-  /// 已保存开场的只读投影（M2-6A）。开场在会话创建时固定、此后不可变，
-  /// 因此在 open() 时读取一次缓存；宏当时已展开，不重算、不重发。
+  /// 已保存开场的只读投影（M2-6A）。开场在会话创建时固定，宏当时已展开，
+  /// 不重算、不重发；在 open() 时读取一次。几个开场存成同一组版本时，跟着
+  /// 聊天里当前选中的那条走。
   ({bool found, String text, String characterId}) _savedOpening =
       (found: false, text: '', characterId: '');
-  ({bool found, String text, String characterId}) get savedOpening =>
-      _savedOpening;
+  String? _savedOpeningGroup;
+  ({bool found, String text, String characterId}) get savedOpening {
+    final group = _savedOpeningGroup;
+    final shown = group == null
+        ? null
+        : _chat?.state.messages
+            .where((m) => m.groupId == group && m.variant == null)
+            .firstOrNull;
+    if (shown == null) return _savedOpening;
+    return (
+      found: true,
+      text: shown.content,
+      characterId: shown.characterId ?? _savedOpening.characterId
+    );
+  }
 
   Future<void> _loadSavedOpening(String sessionId) async {
     final db = versionHistory.db;
@@ -715,12 +729,15 @@ class ChatWorkspace extends ObservableState {
               t.role.equals('assistant') &
               t.visibility.equals('public') &
               t.variant.isNull() &
+              t.isSelected.equals(true) &
               t.provenance.like('%"kind":"game_opening"%'))
           ..limit(1))
         .getSingleOrNull();
     if (row != null) {
       _savedOpening =
           (found: true, text: row.content, characterId: row.characterId ?? '');
+      _savedOpeningGroup =
+          (row.groupId?.isEmpty ?? true) ? null : row.groupId;
     }
   }
 

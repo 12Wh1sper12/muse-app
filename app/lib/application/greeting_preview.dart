@@ -2,6 +2,7 @@ import '../api.dart';
 import '../core/macro.dart';
 import '../core/prompt.dart' show macroCharName;
 import '../core/regex.dart';
+import '../core/state/story_variables.dart';
 import '../core/util.dart' show newId;
 
 /// Ephemeral preview. No database/model writes occur until the first send.
@@ -13,6 +14,9 @@ class GreetingPreview {
   final String? avatarPath;
   final String operationId;
   final List<GameChatOpening> openings;
+
+  /// Variables each opening's `{{setvar}}` macros set, by opening text.
+  final Map<String, Map<String, Object?>> _openingVariables;
   int index = 0;
   bool frozen = false;
   String? firstReply;
@@ -28,9 +32,11 @@ class GreetingPreview {
     this.avatarPath,
     String? operationId,
     required List<GameChatOpening> openings,
+    Map<String, Map<String, Object?>> openingVariables = const {},
     this.displayText = _same,
   })  : operationId = operationId ?? newId(),
-        openings = List.unmodifiable(openings);
+        openings = List.unmodifiable(openings),
+        _openingVariables = openingVariables;
 
   static String _same(String text) => text;
 
@@ -55,11 +61,19 @@ class GreetingPreview {
     );
     // 开场按 AI 输出处理：改写层的脚本改要保存的原文，显示层只改显示。
     final scripts = cardRegexScripts(card);
-    String render(String text) => applyRegexScripts(
-        expandMacros(text, context: macros), scripts,
-        placement: 'ai_output',
-        layers: const {RegexLayer.saved},
-        macros: macros);
+    // 开场里的 {{setvar}} 等写宏：每个开场各记一份，建故事线时写进变量。
+    final variables = <String, Map<String, Object?>>{};
+    String render(String text) {
+      final vars = StoryVariables();
+      final out = applyRegexScripts(
+          expandMacros(text, context: macros.withVariables(vars)), scripts,
+          placement: 'ai_output',
+          layers: const {RegexLayer.saved},
+          macros: macros);
+      if (vars.ops.isNotEmpty) variables[out.trim()] = vars.values;
+      return out;
+    }
+
     String display(String text) => applyRegexScripts(text, scripts,
         placement: 'ai_output',
         layers: const {RegexLayer.display},
@@ -86,11 +100,22 @@ class GreetingPreview {
         avatarPath: file?.path,
         operationId: operationId,
         openings: options,
+        openingVariables: variables,
         displayText: scripts.isEmpty ? _same : display);
   }
 
   GameChatOpening get selected =>
       _override ?? (openings.isEmpty ? GameChatOpening.none : openings[index]);
+  /// The story variables the selected opening sets, to save with the new
+  /// story line; empty for a custom opening.
+  Map<String, Object?> get selectedVariables => _override == null
+      ? _openingVariables[selected.text.trim()] ?? const {}
+      : const {};
+
+  /// The openings saved as versions of the first message, so the chat can
+  /// still swipe between them; none when a custom opening replaced them.
+  List<GameChatOpening> get savedVersions =>
+      _override == null && openings.length > 1 ? openings : const [];
   bool get canSwitch => !frozen && _override == null && openings.length > 1;
   bool get showSwitcher => _override == null && openings.length > 1;
   void switchBy(int delta) {
@@ -168,6 +193,7 @@ class GreetingPreview {
         avatarPath: current.avatarPath,
         operationId: id,
         openings: options.map(opening).toList(),
+        openingVariables: current._openingVariables,
         displayText: current.displayText)
       ..index = index;
     if (record['override'] != null) {

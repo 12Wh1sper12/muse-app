@@ -38,6 +38,9 @@ import 'core/chat/author_desk.dart';
 import 'core/chat/character_turn.dart' show GenerationFailureEvents;
 import 'core/chat/director.dart';
 import 'core/chat/game_engine_store.dart';
+import 'core/state/actor_state.dart' show ActorStateOp, ActorStateOpType;
+import 'core/state/story_variables.dart'
+    show applyStoryOps, cardVariableUse, storyVariablesActorId;
 import 'core/chat/isolation.dart';
 import 'core/chat/quarantine.dart';
 import 'core/chat/story_line.dart';

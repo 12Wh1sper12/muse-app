@@ -52,13 +52,21 @@ class GameChatPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MuseShellScope(
         palette: palette,
-        child: ChatHost(
-          workspace: workspace,
-          configurationAccess: configurationAccess,
-          configurationProviders: configurationProviders,
-          authorNotesAccess: authorNotesAccess,
-          readingPreferences: readingPreferences,
-          builder: _layout,
+        // The reused chat widgets (reader, composer, message actions, sheets)
+        // read the old reader palette; give them the game palette's colours.
+        child: Builder(
+          builder: (context) => Theme(
+            data: Theme.of(context)
+                .copyWith(extensions: [museReadingPalette(palette)]),
+            child: ChatHost(
+              workspace: workspace,
+              configurationAccess: configurationAccess,
+              configurationProviders: configurationProviders,
+              authorNotesAccess: authorNotesAccess,
+              readingPreferences: readingPreferences,
+              builder: _layout,
+            ),
+          ),
         ),
       );
 
@@ -114,6 +122,7 @@ class GameChatPage extends StatelessWidget {
                       tailEndKey: host.tailEndKey,
                       workspace: w,
                       look: ChatReadingLook.chat,
+                      pagePalette: true,
                       onInspectWorldbooks: () => host.configure(w, true),
                       onConfigureBindings: () =>
                           host.configure(w, false, focusBindings: true),
@@ -288,7 +297,7 @@ class GameChatPage extends StatelessWidget {
                 key: Key('game-chat-persona'),
                 icon: Icons.person_outline,
                 title: '玩家设定',
-                subtitle: '{{user}} 的名字和自我介绍',
+                subtitle: '{{user}} 的名字、自我介绍和附加指令',
                 value: 'persona',
               ),
             ],

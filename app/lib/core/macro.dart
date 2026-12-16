@@ -14,12 +14,31 @@
 //   {{mesExamples}}：先插入原文，原文里的 {{char}} 等再一起展开
 // - {{lastMessage}} / {{lastUserMessage}} / {{lastCharMessage}}
 // - {{original}}：Muse 没有可被覆盖的全局提示，展开为空
+// - 变量（[MacroContext.variables] 不为空时）：{{getvar::名}}、{{setvar::名::值}}、
+//   {{addvar::名::值}}、{{incvar::名}}、{{decvar::名}}；写宏展开为空（incvar /
+//   decvar 展开为新值），读写见 state/story_variables.dart
 // 不传 [MacroContext] 时 {{char}} / {{user}} 等原样保留；其他未知宏也原样保留。
 //
 // 约束：纯 Dart，不 import Flutter；随机源 Random 可注入（测试固定种子）。
 library;
 
 import 'dart:math';
+
+/// Where the variable macros read and write (a story line's variables).
+abstract class MacroVariables {
+  /// `{{getvar::name}}`: the value as text, empty when unset.
+  String read(String name);
+
+  /// `{{setvar::name::value}}`; expands to nothing.
+  String write(String name, String value);
+
+  /// `{{addvar::name::value}}`: adds numbers, appends text; expands to
+  /// nothing.
+  String add(String name, String value);
+
+  /// `{{incvar::name}}` / `{{decvar::name}}`: expands to the new value.
+  String step(String name, int by);
+}
 
 /// What the SillyTavern name and card macros stand for in one prompt.
 ///
@@ -38,6 +57,9 @@ class MacroContext {
   final String lastUserMessage;
   final String lastCharMessage;
 
+  /// The story line's variables; null leaves the variable macros as written.
+  final MacroVariables? variables;
+
   const MacroContext({
     required this.char,
     required this.user,
@@ -49,7 +71,23 @@ class MacroContext {
     this.lastMessage = '',
     this.lastUserMessage = '',
     this.lastCharMessage = '',
+    this.variables,
   });
+
+  /// This context reading and writing [vars] instead.
+  MacroContext withVariables(MacroVariables? vars) => MacroContext(
+        char: char,
+        user: user,
+        persona: persona,
+        description: description,
+        personality: personality,
+        scenario: scenario,
+        mesExamples: mesExamples,
+        lastMessage: lastMessage,
+        lastUserMessage: lastUserMessage,
+        lastCharMessage: lastCharMessage,
+        variables: vars,
+      );
 }
 
 final _macro = RegExp(r'\{\{\s*(.+?)\s*\}\}');
@@ -122,6 +160,23 @@ String? _expandOne(
         case 'original':
           return '';
       }
+    }
+  }
+  if (context?.variables case final vars?) {
+    final parts = arg.replaceFirst(RegExp(r'^:'), '').split('::');
+    final key = parts.first;
+    final value = parts.skip(1).join('::');
+    switch (name) {
+      case 'getvar' when colon >= 0:
+        return vars.read(key);
+      case 'setvar' when parts.length > 1:
+        return vars.write(key, value);
+      case 'addvar' when parts.length > 1:
+        return vars.add(key, value);
+      case 'incvar' when colon >= 0:
+        return vars.step(key, 1);
+      case 'decvar' when colon >= 0:
+        return vars.step(key, -1);
     }
   }
   switch (name) {

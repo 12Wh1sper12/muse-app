@@ -261,6 +261,9 @@ class CharacterTurnInput {
   final Map<String, dynamic>? card; // 卡 JSON（调用方预加载）
   /// 玩家设定：{{user}} 的名字与发给模型的自我介绍。
   final PlayerPersona player;
+
+  /// 全局附加指令，和 [player] 在同一次偏好读取里拿到。
+  final GlobalInstruction instruction;
   final GenerationContext ctx; // 会话级上下文
   final String defaultProvider;
   final String chatText; // turnHistory 内容拼接（世界书/记忆检索用）
@@ -315,6 +318,7 @@ class CharacterTurnInput {
     this.directorVisiblePrompt,
     this.card,
     this.player = const PlayerPersona(),
+    this.instruction = const GlobalInstruction(),
     required this.ctx,
     required this.defaultProvider,
     required this.chatText,
@@ -557,6 +561,7 @@ Future<SpeakerResult> runCharacterTurn(
     authorsNote: authorsNote,
     persona: persona,
     player: input.player,
+    instruction: input.instruction,
     truncate: input.truncator,
     maxContextTokens: contextWindow,
   );

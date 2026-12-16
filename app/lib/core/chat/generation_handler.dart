@@ -764,8 +764,9 @@ Future<List<SpeakerResult>> _handleUserLegacy(
         turnSnapshotDigest({'operation': logicalOperationId}).substring(0, 8),
         radix: 16));
   }
-  // 玩家设定一轮读一次，本轮每个发言角色用同一份。
-  final player = await readPlayerPersona();
+  // 玩家设定和全局附加指令一轮读一次（同一条偏好），本轮每个发言角色用同一份。
+  final promptPrefs = await readPromptPreferences();
+  final player = promptPrefs.player;
   final selectedSpeakers = {
     for (final owner in plan.speakers)
       owner: (
@@ -1578,6 +1579,7 @@ Future<List<SpeakerResult>> _handleUserLegacy(
         cardRevisionId: bindings[sp],
         card: card,
         player: player,
+        instruction: promptPrefs.instruction,
         ctx: ctx,
         defaultProvider: defaultProvider,
         chatText: chatText,

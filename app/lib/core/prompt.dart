@@ -323,8 +323,12 @@ PromptSegment? characterNoteSegment(Map<String, dynamic> card) {
 
 bool _anchoredSegment(String identifier) =>
     identifier == 'character_note' ||
+    identifier == globalInstructionSegmentId ||
     identifier.startsWith('authors_note_') ||
     identifier.startsWith('worldbook_in_chat_');
+
+/// 全局附加指令在 in_chat 片段里的标识。
+const globalInstructionSegmentId = 'global_instruction';
 
 // ─── Author's Note ────────────────────────────────────────────────────────────
 
@@ -359,7 +363,7 @@ class AuthorsNote {
 /// 2. 收集 registry relative 片段 → 合并为 system 块
 /// 3. 附加 memory / worldbook / vector memories
 /// 4. 裁剪历史（token 预算）
-/// 5. 插入 in_chat 片段（Author's Note、角色注释、世界书）到历史指定深度
+/// 5. 插入 in_chat 片段（Author's Note、全局附加指令、角色注释、世界书）到历史指定深度
 /// 6. 追加卡片的后置指令
 ///
 /// 卡片、世界书、作者注里的宏按 [player] 与本角色展开。
@@ -379,6 +383,7 @@ List<Map<String, dynamic>> buildMessages(
   List<AuthorsNote>? authorsNotes,
   String persona = '',
   PlayerPersona player = const PlayerPersona(),
+  GlobalInstruction instruction = const GlobalInstruction(),
   ContextTruncate? truncate,
 }) {
   maxContextTokens ??= 8192; // settings.chat.max_context_tokens
@@ -501,6 +506,21 @@ List<Map<String, dynamic>> buildMessages(
           order: 200,
         ));
       }
+    }
+  }
+
+  // 全局附加指令：每一轮都按深度插入，和作者注一样贴着最近的对话。
+  if (!instruction.isEmpty) {
+    final content = expand(instruction.content.trim());
+    if (content.trim().isNotEmpty) {
+      inChatSegments.add(PromptSegment(
+        identifier: globalInstructionSegmentId,
+        content: content,
+        role: 'system',
+        position: 'in_chat',
+        depth: instruction.depth,
+        order: 190,
+      ));
     }
   }
 

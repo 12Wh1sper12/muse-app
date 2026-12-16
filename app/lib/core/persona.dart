@@ -1,6 +1,7 @@
 // 玩家设定：{{user}} 用的名字，以及发给模型的自我介绍（酒馆的 persona）。
 //
-// 全局一份，存在本机偏好里（不进数据库，也不进备份），读写见
+// 全局一份，和全局附加指令存在本机偏好的同一条记录里（不进数据库，也不进
+// 备份），读写见
 // services/persona_store.dart。作品里单独的玩家设定留给新的写作 / 游戏界面。
 library;
 
@@ -62,4 +63,69 @@ class PlayerPersona {
 
   @override
   int get hashCode => Object.hash(name, description);
+}
+
+/// 全局附加指令（酒馆的"全局作者注"）：每一轮都按深度插进聊天记录，所有书和
+/// 副本共用。和玩家设定存在同一条偏好记录里，一轮只读一次。
+class GlobalInstruction {
+  static const defaultDepth = 4;
+  static const maxDepth = 100;
+  static const maxContentLength = 4000;
+
+  final String content;
+
+  /// 从最新一条消息往前数，插在第几条之前；0 表示放在最后。
+  final int depth;
+
+  const GlobalInstruction({this.content = '', this.depth = defaultDepth});
+
+  bool get isEmpty => content.trim().isEmpty;
+
+  /// Trimmed copy; throws [FormatException] when it is too long or the depth
+  /// is out of range.
+  GlobalInstruction normalized() {
+    final c = content.trim();
+    if (c.length > maxContentLength) {
+      throw const FormatException('附加指令太长');
+    }
+    if (depth < 0 || depth > maxDepth) {
+      throw const FormatException('插入深度要在 0 到 $maxDepth 之间');
+    }
+    return GlobalInstruction(content: c, depth: depth);
+  }
+
+  Map<String, dynamic> toJson() => {'content': content, 'depth': depth};
+
+  /// Lenient: anything unreadable falls back to the defaults.
+  factory GlobalInstruction.fromJson(Object? json) {
+    if (json is! Map) return const GlobalInstruction();
+    final content = json['content'];
+    final depth = json['depth'];
+    return GlobalInstruction(
+      content: content is String ? content : '',
+      depth: depth is num
+          ? depth.toInt().clamp(0, maxDepth)
+          : defaultDepth,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is GlobalInstruction &&
+      other.content == content &&
+      other.depth == depth;
+
+  @override
+  int get hashCode => Object.hash(content, depth);
+}
+
+/// 每一轮发给模型前读一次的本机偏好：玩家设定和全局附加指令。
+class PromptPreferences {
+  final PlayerPersona player;
+  final GlobalInstruction instruction;
+
+  const PromptPreferences({
+    this.player = const PlayerPersona(),
+    this.instruction = const GlobalInstruction(),
+  });
 }

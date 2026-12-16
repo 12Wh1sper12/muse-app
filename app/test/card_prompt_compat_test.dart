@@ -271,6 +271,30 @@ void main() {
           isFalse);
     });
 
+    test('the global instruction goes in at its depth every turn, marked', () {
+      final out = buildMessages(card(postHistory: '后置'), const [], history,
+          player: const PlayerPersona(name: '阿澄'),
+          instruction:
+              const GlobalInstruction(content: '多写{{user}}的动作', depth: 1));
+      final at = out.indexWhere((m) => m['content'] == '多写阿澄的动作');
+      expect(out[at], {
+        'role': 'system',
+        'content': '多写阿澄的动作',
+        chatAnchoredKey: true,
+      });
+      // depth 1: just before the latest message; post-history stays last.
+      expect(out[at + 1]['content'], '这里是哪');
+      expect(out.last['content'], '后置');
+
+      final atEnd = buildMessages(card(), const [], history,
+          instruction: const GlobalInstruction(content: '收尾', depth: 0));
+      expect(atEnd.last['content'], '收尾');
+      // Empty instructions add nothing.
+      final none = buildMessages(card(), const [], history,
+          instruction: const GlobalInstruction(content: '  '));
+      expect(none.length, buildMessages(card(), const [], history).length);
+    });
+
     test(
         'character note defaults: depth 4, role system; empty notes are skipped',
         () {
@@ -397,6 +421,41 @@ void main() {
       expect(prefs.values, isNot(contains('pref_player_persona')));
     });
 
+    test('the global instruction is kept in the same record', () async {
+      final saved = await writePromptPreferences(const PromptPreferences(
+        player: PlayerPersona(name: '阿澄'),
+        instruction: GlobalInstruction(content: ' 简短 ', depth: 2),
+      ));
+      expect(saved.instruction, const GlobalInstruction(content: '简短', depth: 2));
+      expect(prefs.values.keys, ['pref_player_persona']);
+      // Saving only the persona keeps the instruction.
+      await writePlayerPersona(const PlayerPersona(name: '小林'));
+      final read = await readPromptPreferences();
+      expect(read.player.name, '小林');
+      expect(read.instruction, saved.instruction);
+      // Clearing the persona keeps the instruction too.
+      await writePlayerPersona(const PlayerPersona());
+      expect((await readPromptPreferences()).instruction, saved.instruction);
+      await writePromptPreferences(const PromptPreferences());
+      expect(prefs.values, isEmpty);
+    });
+
+    test('an instruction too long or too deep is refused', () async {
+      await expectLater(
+          writePromptPreferences(PromptPreferences(
+              instruction: GlobalInstruction(content: '令' * 4001))),
+          throwsFormatException);
+      await expectLater(
+          writePromptPreferences(const PromptPreferences(
+              instruction: GlobalInstruction(content: '令', depth: 101))),
+          throwsFormatException);
+      await expectLater(
+          writePromptPreferences(const PromptPreferences(
+              instruction: GlobalInstruction(content: '令', depth: -1))),
+          throwsFormatException);
+      expect(prefs.values, isEmpty);
+    });
+
     test('too long is refused and nothing is saved', () async {
       await expectLater(writePlayerPersona(PlayerPersona(name: '名' * 41)),
           throwsFormatException);
@@ -490,7 +549,7 @@ void main() {
       KeyStore.resetBackendsForTesting();
     });
 
-    Future<String> reply() async {
+    Future<String> reply({Map<String, dynamic>? card}) async {
       final db = Engine.instance.db;
       final id = 's-${DateTime.now().microsecondsSinceEpoch}';
       await db.into(db.conversations).insert(ConversationsCompanion.insert(
@@ -503,7 +562,8 @@ void main() {
           sessionId: id,
           content: '你好',
           cards: {
-            'c1': {'name': 'Aria', 'post_history_instructions': '称呼{{user}}为同伴'}
+            'c1': card ??
+                {'name': 'Aria', 'post_history_instructions': '称呼{{user}}为同伴'}
           },
           defaultProvider: 'mock');
       return results.single.content;
@@ -516,6 +576,15 @@ void main() {
 
     test('no name saved', () async {
       expect(await reply(), contains('你刚才说：称呼玩家为同伴'));
+    });
+
+    test('the global instruction reaches the model', () async {
+      await writePromptPreferences(const PromptPreferences(
+        player: PlayerPersona(name: '阿澄'),
+        instruction: GlobalInstruction(content: '{{user}}在听', depth: 0),
+      ));
+      expect(await reply(card: const {'name': 'Aria'}),
+          contains('你刚才说：阿澄在听'));
     });
   });
 

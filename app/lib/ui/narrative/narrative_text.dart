@@ -86,7 +86,9 @@ class NarrativeText extends StatelessWidget {
 
   Widget _buildBlock(NarrativeBlock block) {
     switch (block.kind) {
+      // 网页块在网页框接上之前照旧按代码块显示。
       case BlockKind.codeBlock:
+      case BlockKind.web:
         return Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),

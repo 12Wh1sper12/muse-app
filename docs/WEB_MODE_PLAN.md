@@ -107,6 +107,23 @@
 | `ui/roster/roster_import_page.dart`、角色详情 | 前端卡提示、网页开关、"允许联网资源"开关（打开时列出主机）、"检查更新"、风险说明。 |
 | 原生 | 预计不用写：禁网、内容拦截规则、自定义协议都由插件提供。开工时先按锁定的版本核对接口，缺哪样再补一小段 Kotlin / Swift。 |
 
+**进度（1a，纯 Dart 部分，已完成）**
+
+- 已做：`core/regex.dart` 显示层放宽、`core/web/` 下的 `web_block`、`web_card`、`web_origin`、`web_library`、
+  `web_resources`、`web_bridge`、`web_document`，以及解析器的 `BlockKind.web`。测试在 `web_mode_core_test.dart`。
+  界面上还看不到变化：`BlockKind.web` 暂时照代码块画，章节收录跳过它。
+- 和上表不同的地方：
+  - 网页块只认**已闭合的代码围栏**，内容里有 `<!DOCTYPE html>`、`<html>`、`<head>` 或 `<body>` 就算，和酒馆助手一致；
+    正文里裸写的整页 HTML 先不认，样本里没见到。流式中围栏没闭合，仍是普通代码块。回退面板留到 1b 由界面去算。
+  - 显示层上限定为：替换文本和输入 512 KB、输出 1 MB（样本里最大的一段约 212 KB）。只有**单独**跑显示层时才放宽，
+    和提示词层一起跑仍按旧上限。
+  - 导入识别是 `readWebCardSignals(card)`：显示层正则换出整页或带 `<script>` 的数、酒馆助手脚本数（三种存法都认）、
+    卡里出现的域名。域名去掉 IP、`localhost`、保留后缀（`.local`、`.test`、`.invalid` 等）、`example.*` 和 `www.w3.org`。
+  - 每张卡的 origin：iOS 用 `muse-card://c<哈希>`，Android 用 `https://c<哈希>.muse.invalid`（Android 的自定义协议没有可用的 origin，localStorage 会失效）。
+  - 入口页里 `vh` 换成 `--muse-vh` 的倍数，高度由界面传入。桥脚本在库之前运行，提供
+    `getCurrentMessageId`、`getLastMessageId`、`errorCatched`。
+- 下一步 1b：接 `flutter_inappwebview`、库副本和清单、请求拦截与缓存、游戏聊天页里的网页块外壳。
+
 **和现有部件的衔接**
 
 - **正则**：不改三层语义。前端卡的网页就是显示层的产物，保存的原文和提示词都不含这一大段 HTML，

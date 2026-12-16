@@ -43,6 +43,7 @@ String _prose(String content) {
         if (text.isNotEmpty) paragraphs.add(text);
       case BlockKind.codeBlock:
       case BlockKind.panel:
+      case BlockKind.web:
         break;
     }
   }

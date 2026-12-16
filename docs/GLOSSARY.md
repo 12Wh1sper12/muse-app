@@ -27,6 +27,8 @@
 | 多角色卡 | `MultiCharacterMark`（`core/multi_character.dart`） | 卡片 JSON 的 `extensions.muse.multi_character`（bool）与 `seat` | 一张卡里写了好几个角色（世界卡、旁白卡、群像卡）。导入时按规则初筛并预选，用户可改；拆分留给导演（阶段 6） |
 | 主持 / 普通角色 | `CardSeat.host` / `CardSeat.member`；副本里的 `NovelMember.isHost` | `extensions.muse.seat` | 多角色卡在副本里的位置：主持负责旁白和配角，普通角色只演自己。一个副本最多一个主持：已有主持时再加进来的多角色卡按普通角色坐，在副本页换主持只改副本里的复制品。群聊里：主持的提示列出由其他 Agent 扮演的角色（`hostSeatPrompt`），自然发言时没人被点名就由主持先说、手动发言默认主持（`planSpeakers(hostId:)`），导演回合上下文写明谁是主持（`directorCastBlockFor`）。内置的旁白 / GM 模板也坐主持 |
 | 游戏聊天页 / 幕后 | `GameChatPage`、`GameBackstageSheet`（`ui/game/`）；`GameBackstageController`（`application/game_backstage.dart`） | 导演指令存在 `runtime.director.author_notes`；其余读自导演运行时、`actor_state` 列和角色卡的 `private` | 游戏模式的聊天页是对话流（群聊）。幕后是导演视角：导演开关、导演指令、导演的安排（地点、事件、局面、计划）、角色心事（秘密、状态、被怀疑、已揭示的真相与知情者）。只给玩家看，不进角色提示 |
+| 网页模式 / 前端卡 | `WebCardSettings`、`WebCardSignals`（`core/web/web_card.dart`） | 卡片 JSON 的 `extensions.muse.web`：`enabled`、`network`、`hosts`、`interactive` | 前端卡是带网页（显示层正则换出的整页 HTML）或酒馆助手脚本的卡。每张卡单独打开网页模式；页面在隔离容器里跑，默认断网。“允许联网资源”只放行卡里出现过的域名（`hosts`），只许 GET |
+| 网页块 | `BlockKind.web`（`core/chat/narrative_parser.dart`） | 不存储，渲染时解析 | 消息里一个已闭合、内容是完整网页（有 `<html>`、`<head>` 或 `<body>`）的代码块 |
 | 发言方式 | `speakerStrategy`（`gameSpeakerStrategies`，`application/game_workspace.dart`） | `conversations.speaker_strategy` | 群聊每轮谁说：自然（`natural`，副本群聊的默认）、轮流、全员、手动。单人故事线固定为手动 |
 | 正则脚本 | `CardRegexScript`（`core/regex.dart`） | 卡片 JSON 的 `extensions.regex_scripts`（旧卡在顶层 `regex_scripts`） | 酒馆的 regex 扩展。三层：改写保存的原文、只改发给模型的内容（`promptOnly`）、只改显示（`markdownOnly`）。导入后默认生效，在角色详情里逐条关掉 |
 | HTML 面板 | `BlockKind.panel`、`PanelNode`（`core/chat/html_panel.dart`） | 不落库，按消息原文现解析 | 消息里卡片要求的状态栏、表格、折叠块，画成原生卡片；不跑脚本 |

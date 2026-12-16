@@ -5,12 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muse_app/api.dart';
+import 'package:muse_app/application/game_backstage.dart';
 import 'package:muse_app/application/game_workspace.dart';
 import 'package:muse_app/core/card_art.dart';
 import 'package:muse_app/core/chat/message_version_history.dart';
 import 'package:muse_app/core/db/app_database.dart';
 import 'package:muse_app/core/engine.dart';
 import 'package:muse_app/core/services/key_store.dart';
+import 'package:muse_app/ui/game/game_chat_page.dart';
 import 'package:muse_app/ui/game/game_page.dart';
 import 'package:muse_app/ui/library/library_navigation.dart';
 
@@ -157,6 +159,88 @@ void main() {
     });
   });
 
+  group('幕后', () {
+    test('reads secrets, state, suspicion and truths per character', () {
+      final snapshot = GameBackstageSnapshot.fromContext({
+        'cards': [
+          {'id': 'a', 'name': '林砚', 'private': '他守着一封信。'},
+          {'id': 'b', 'name': '阿澄', 'private': ''},
+          {'id': 'c', 'name': '路人', 'private': ''},
+        ],
+        'director_enabled': true,
+        'author_notes': '今晚有人敲门。',
+        'director_plan': '',
+        'world_state': '风暴将至',
+        'current_location': '灯塔',
+        'current_event': '',
+        'suspicion': {
+          'suspicion': [
+            {
+              'target_id': 'a',
+              'target_name': '林砚',
+              'value': 50,
+              'stage': 'gossip',
+              'reason': '信封露了一角',
+            },
+          ],
+        },
+        'revealed_truths': [
+          {
+            'charId': 'a',
+            'text': '他守着一封信。',
+            'how': '',
+            'knowers': ['阿澄'],
+            'at': 1,
+          },
+        ],
+      }, {
+        'actor_state': {
+          'actors': {
+            'b': {
+              'state': {'mood': '紧张', 'note': ''},
+            },
+          },
+        },
+      });
+      expect(snapshot.directorEnabled, isTrue);
+      expect(snapshot.directives, '今晚有人敲门。');
+      expect(snapshot.hasScene, isTrue);
+      final lin = snapshot.characters[0];
+      expect(lin.secret, '他守着一封信。');
+      expect(lin.suspicion, 50);
+      expect(lin.suspicionStage, '流言');
+      expect(lin.suspicionReason, '信封露了一角');
+      expect(lin.truth, '他守着一封信。');
+      expect(lin.knowers, ['阿澄']);
+      expect(snapshot.characters[1].state, {'mood': '紧张'},
+          reason: 'empty fields are left out');
+      expect(snapshot.characters[2].isEmpty, isTrue);
+    });
+
+    test('directives and the director switch are saved per story line',
+        () async {
+      final game = GameWorkspaceController(api: api, gameId: gameId);
+      addTearDown(game.dispose);
+      await game.addFromLibrary(linYan);
+      final line = await game.createStoryLine(
+          memberIds: [game.snapshot!.members.single.id],
+          name: '雨夜',
+          opening: GameChatOpening.none);
+      final backstage = GameBackstageController(api: api, sessionId: line);
+      addTearDown(backstage.dispose);
+      await backstage.refresh();
+      expect(backstage.snapshot!.directives, isEmpty);
+      await backstage.saveDirectives('  让雨下大一点。 ');
+      expect(backstage.snapshot!.directives, '让雨下大一点。');
+      expect((await api.getAuthorDeskContext(line))['author_notes'], '让雨下大一点。');
+      final was = backstage.snapshot!.directorEnabled;
+      await backstage.setDirectorEnabled(!was);
+      expect(backstage.snapshot!.directorEnabled, !was);
+      await backstage.saveDirectives('');
+      expect(backstage.snapshot!.directives, isEmpty);
+    });
+  });
+
   group('副本 page', () {
     Future<void> settle(WidgetTester t, {int rounds = 30}) async {
       for (var i = 0; i < rounds; i++) {
@@ -179,7 +263,8 @@ void main() {
       await settle(t);
     }
 
-    Future<List<(String, List<String>)>> pumpGame(WidgetTester t) async {
+    Future<List<(String, List<String>)>> pumpGame(WidgetTester t,
+        {bool realChat = false}) async {
       final opened = <(String, List<String>)>[];
       t.view.physicalSize = const Size(1080, 2340);
       t.view.devicePixelRatio = 3;
@@ -194,8 +279,9 @@ void main() {
                   gameId: gameId,
                   navigation: LibraryNavigation(
                       api: api, versionHistory: MessageVersionHistory(db)),
-                  chatOpener: (_, id, members) async =>
-                      opened.add((id, members)),
+                  chatOpener: realChat
+                      ? null
+                      : (_, id, members) async => opened.add((id, members)),
                 ),
               )),
               child: const Text('open-game'),
@@ -261,6 +347,61 @@ void main() {
       await pumpGame(t);
       await tap(t, find.byKey(const Key('game-new-story-line')));
       expect(find.text('先给这个副本添加角色。'), findsOneWidget);
+    });
+
+    testWidgets('a story line opens the game chat with its backstage',
+        (t) async {
+      final line = await t.runAsync(() async {
+        final secret = (await api.createCard({
+          'name': '阿澄',
+          'description': '码头的船工。',
+          'private': '她替走私船望风。',
+        }))['id'] as String;
+        final game = GameWorkspaceController(api: api, gameId: gameId);
+        await game.addFromLibrary(linYan);
+        await game.addFromLibrary(secret);
+        final id = await game.createStoryLine(
+          memberIds: [for (final m in game.snapshot!.members) m.id],
+          name: '起雾',
+          opening: GameChatOpening.firstMes('灯亮了。'),
+          openingCardId: game.snapshot!.members.first.id,
+        );
+        game.dispose();
+        return id;
+      });
+      await pumpGame(t, realChat: true);
+      await tap(t, find.byKey(Key('game-story-line-$line')));
+      await settle(t, rounds: 40);
+      expect(find.byType(GameChatPage), findsOneWidget);
+      expect(find.text('起雾'), findsWidgets);
+      expect(find.text('雾港 · 林砚、阿澄与你'), findsOneWidget);
+
+      // 幕后: the secret is shown to the player, directives are saved.
+      await tap(t, find.byKey(const Key('game-chat-backstage')));
+      expect(find.byKey(const Key('game-backstage')), findsOneWidget);
+      expect(
+          find.textContaining('她替走私船望风。', findRichText: true), findsOneWidget);
+      await tap(t, find.byKey(const Key('game-backstage-directives-edit')));
+      await t.enterText(
+          find.byKey(const Key('game-backstage-directives')), '今晚有人敲门。');
+      await tap(t, find.byKey(const Key('game-backstage-directives-save')));
+      expect(find.text('今晚有人敲门。'), findsOneWidget);
+      final desk = await t.runAsync(() => api.getAuthorDeskContext(line!));
+      expect(desk!['author_notes'], '今晚有人敲门。');
+      await t.tapAt(const Offset(10, 10));
+      await settle(t);
+
+      // 发言方式 is changed from the menu and saved on the story line.
+      await tap(t, find.byKey(const Key('game-chat-menu')));
+      await tap(t, find.byKey(const Key('game-chat-strategy')));
+      await tap(t, find.byKey(const Key('game-chat-strategy-round_robin')));
+      expect(await t.runAsync(() => api.getSessionSpeakerStrategy(line!)),
+          'round_robin');
+
+      await tap(t, find.byKey(const Key('game-chat-back')));
+      await settle(t, rounds: 20);
+      expect(find.byType(GameChatPage), findsNothing);
+      expect(find.byKey(const Key('game-page')), findsOneWidget);
     });
 
     testWidgets('deleting the 副本 leaves the page', (t) async {

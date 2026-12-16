@@ -15,9 +15,10 @@ import '../settings/player_persona_page.dart';
 import '../theme/muse_shell_theme_data.dart';
 import '../theme/muse_shell_tokens.dart';
 import '../worldbooks/worldbook_management_page.dart';
+import 'game_chat_page.dart';
 import 'game_new_story_line_sheet.dart';
 
-/// Opens one story line's chat. The default opens the game chat shell.
+/// Opens one story line's chat. The default opens [GameChatPage].
 typedef GameChatOpener = Future<void> Function(
     BuildContext context, String sessionId, List<String> memberIds);
 
@@ -119,13 +120,20 @@ class _GamePageState extends State<GamePage> {
           await opener(context, id, memberIds);
           return;
         }
+        final name = _name;
         try {
           await widget.navigation.openChat(
             context,
             id,
             memberIds,
             novelId: widget.gameId,
-            novelName: _name,
+            novelName: name,
+            page: ({required workspace}) => GameChatPage(
+              workspace: workspace,
+              api: widget.api,
+              gameId: widget.gameId,
+              gameName: name,
+            ),
           );
         } catch (_) {
           if (mounted) _say('暂时打不开这条故事线，请重试。');

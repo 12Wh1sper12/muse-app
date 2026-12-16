@@ -228,13 +228,14 @@ nonce；显示层上限只对显示层放宽；导入识别；聊天页用替身
 
 1. WebView 选型：官方 `webview_flutter` + 少量原生代码，还是第三方 `flutter_inappwebview`（自带请求拦截）。
    **等 15–20 张卡的统计出来再定**：如果卡普遍用 ES module 从 CDN 引入，需要拦截请求，倾向后者（见第 6.5 节）。
+   统计已出（第 8 节）：**建议用 `flutter_inappwebview`**，等你确认。
 
 已定（2026-12-16）：
 
 2. 写作模式的书页里，网页块**只给"全屏打开"**，阅读区保持原生排版；游戏聊天页仍内嵌，并像酒馆助手那样
    把 `vh` 换成可视区高度。
 3. 状态随楼层（2a）**放在第二步做**，按 MVU 的做法**每层每个版本存一份快照**放在 `provenance` 里，不做操作重放。
-4. 远程图片**按卡一个开关、不列图床**，默认显示占位，允许按钮就在占位图旁边；由 Muse 代取，只取 HTML 里
+4. （统计后建议重新定，见第 8.5 节）远程图片**按卡一个开关、不列图床**，默认显示占位，允许按钮就在占位图旁边；由 Muse 代取，只取 HTML 里
    写死的地址。
 5. 兼容层做多全：**按统计按需做**。先做 15–20 张卡统计里真正用到的接口，之后按需增补；
    不一开始就把第 7.3 节的第一、二类做齐。
@@ -389,3 +390,132 @@ MVU 打包文件本身调用最多的也正是第一类：`eventEmit`、`getVari
 - **问作者不是开工前提**：只沿用函数名和参数形状，实现、注释和文档文字都自己写；正式上架前可以顺手问一下。
 - **兼容层做多全已定：按统计按需做**（见第 5 节）。第三步的 5k–7k 行是第一、二类都做齐的上限；按需做的话，
   实际规模取决于统计结果。
+
+## 8. 卡的接口和依赖统计（2026-12-16）
+
+### 8.1 样本和做法
+
+- 样本：20 部作品，来自 GitHub 上公开的卡仓库和卡的前端工程，涉及约 14 位作者：
+  本格修仙、命定之诗与黄昏之歌、酒馆助手官方示例卡、ArtificRealm（英文）、青空理（MVU 示例）、F1 领队模拟器、
+  KOF 学园、血衣江湖录、花间游、日记络络、圣樱学院 RE、九条会、鸣潮、万界商店、韩娱、转生 TS 勇者、魅魔牛、
+  兽血沸腾、莫恩瑟利亚、可点击的选择框。
+- 其中 12 部有成品卡（PNG 里的卡 JSON），8 部只有前端源码；同一部有多个版本时只取最新一版。
+  卡和源码只下载到本地临时目录，不进仓库。
+- 统计口径：每部作品把卡里的正则、酒馆助手脚本、开场和前端源码合在一起，记"用没用到"，不记次数。
+  接口名取自酒馆助手的接口声明（约 165 个函数）。
+- 偏差：这个环境只能访问 GitHub，卡站（类脑、Discord 等）上不去，所以样本偏向"有 GitHub 工程的作者"，
+  其中不少是基于酒馆助手官方模板写的；有 3 部出自同一作者。比例只作参考，用来排优先级足够。
+
+### 8.2 最重要的发现：界面和代码大多是运行时从网上拉的
+
+| 现象 | 作品数 | 说明 |
+| --- | --- | --- |
+| 卡里只有一行加载器，界面运行时从 jsDelivr 拉 | ≥ 7 / 12（有成品卡的） | 正则把标记换成 `<body><script>$('body').load('https://testingcf.jsdelivr.net/gh/作者/仓库@版本/dist/…/index.html')</script></body>`。卡里**根本没有界面代码**。只有前端源码的 8 部，按 README 也是这样加载的，没计入。 |
+| 网页里用 ES module 从网址 `import` | 12 / 20 | 拉下来的页面是 `<script type="module">import … from 'https://testingcf.jsdelivr.net/npm/pinia/+esm'`。最常见的：pinia、async-wait-until、klona、zod、json5、compare-versions、jsonrepair、gsap、marked、dexie。 |
+| 卡的后台脚本从 CDN 加载 MVU 本体 | 10 / 20 | `import 'https://testingcf.jsdelivr.net/gh/MagicalAstrogy/MagVarUpdate/artifact/bundle.js'`，有的用 `@beta`。 |
+| 用 zod 定义变量结构（`registerMvuSchema`） | 9 / 20 | 从 `StageDog/tavern_resource` 拉 `mvu_zod.js`，定义变量的类型、默认值和取值范围。 |
+| 不锁版本（拉的永远是最新） | 11 / 20 | 作者一更新，卡里跑的代码就变；锁了版本的只有 3 部。 |
+| 用 localStorage / IndexedDB | 11 / 20 | 存设置、存档。 |
+| 远程图片 | 写死在 HTML / CSS 里的 7 部；**代码里拼地址的 11 部** | 后者如"按心情拼立绘文件名"，从 gitgud、GitHub Pages、图床拉。 |
+| Google Fonts | 7 / 20 | |
+| `alert` / `confirm` / `prompt` | 6 / 20 | |
+| 访问 `window.parent` | 7 / 20 | 多数是拿父窗口的 `$` 或 `SillyTavern`。 |
+| 直接 `fetch` 网址 | 7 / 20 | 大多是拉自己仓库里的 JSON 或 HTML。 |
+| WebSocket | 0 | |
+
+预加载的全局库用到的比例：jQuery 15、zod 14、Vue 13、lodash 13、FontAwesome 6、toastr 6、Pinia 5、
+Tailwind 3、YAML 3（单位：部，共 20 部）；另有 8 部的世界书或提示词里用了 EJS 模板（`<% %>`，
+属于"提示词模板"扩展，不是网页的事，见 8.5）。
+
+### 8.3 接口用量（用到的作品数 / 20）
+
+| 接口 | 作品数 | 接口 | 作品数 |
+| --- | --- | --- | --- |
+| `getCurrentMessageId` | 14 | `substitudeMacros` | 5 |
+| `getVariables` | 14 | `generateRaw` | 4 |
+| `waitGlobalInitialized`（等 `Mvu` 就绪） | 13 | `insertOrAssignVariables` | 4 |
+| `getChatMessages` | 12 | `errorCatched` | 4 |
+| `eventOn` | 11 | `setChatMessages` | 4 |
+| `triggerSlash` | 9 | `generate` | 3 |
+| `getLastMessageId` | 7 | `getAllVariables` | 3 |
+| `createChatMessages` | 6 | `injectPrompts` | 3 |
+| `getCharWorldbookNames` | 5 | `updateWorldbookWith`（改世界书） | 3 |
+| `getWorldbook` | 5 | 脚本按钮（`getScriptId`、`appendInexistentScriptButtons`、`getButtonEvent`） | 3 |
+| `updateVariablesWith` | 5 | 其余约 40 个函数 | 各 1–2 部 |
+
+- `triggerSlash` 用到的命令：`/trigger` 5、`/setinput` 3、`/send` 2，`/pass`、`/buttons`、`/qr-*` 各 1。
+- 事件：`CHAT_CHANGED` 5、`MESSAGE_SWIPED` 4、`MESSAGE_DELETED` 3、`MESSAGE_RECEIVED` 3、`MESSAGE_UPDATED` 3、
+  `MESSAGE_SENT` 2、`CHARACTER_MESSAGE_RENDERED` 2，生成开始、结束、停止各 1–2；MVU 的
+  `mag_variable_update_started` / `_ended` 各 2。
+- `Mvu`：`events` 4、`getMvuData` 3、`replaceMvuData` 3、`parseMessage` 2。
+- `SillyTavern.*`：7 部，多是 `getContext()`、`getCurrentChatId`、`chat`、`name`。
+- 想读或改提示词的（`generateRaw` 自带提示词、`injectPrompts`）一共 5 部。
+
+### 8.4 WebView 选型建议：改用 `flutter_inappwebview`
+
+原推荐（`webview_flutter` + 内联）在第 6.5 节就打了问号，统计坐实了：
+
+- **内联不够用**：7 部以上的界面是脚本运行时 `$('body').load(网址)` 拉的，12 部用 ES module 从网址 import，
+  组装 HTML 时根本看不到这些地址。
+- **要能拦截请求**：网页框照样不直接联网，而是把网页发出的请求交给 Muse：Muse 在 Dart 里按卡的允许名单去取、
+  按内容哈希缓存，再交回网页。Android 能直接拦截 https 请求；iOS 的 WKWebView 不让拦 https，只能用自定义协议：
+  由 Muse 返回的文本把 CDN 地址改写成自定义协议，再加一份 import map 把 `https://testingcf.jsdelivr.net/` 前缀
+  映射过去，`$.fn.load`、`fetch` 也在桥脚本里改道。
+- **localStorage 要有正常的源**：11 部用到。用 `muse-card://卡的 id/` 这样的自定义协议做页面的源，每张卡一个源，
+  存储天然按卡隔开；不透明源（`loadHtmlString`）下访问 localStorage 会直接报错。
+- `webview_flutter` 不提供请求拦截和自定义协议；`flutter_inappwebview` 两个平台都提供，还带 Android 的禁网开关和
+  iOS 的内容拦截规则，原生代码可以省掉。代价是依赖更大、维护风险更高；具体接口名开工时按锁定的版本核对。
+
+### 8.5 对已定事项和方案的影响
+
+1. **远程图片（已定第 4 条）需要重新定。** 原定"只代取 HTML 里写死的地址"，但代码里拼地址的有 11 部，
+   比写死的 7 部还多；而且 7 部以上的界面代码本身就是从作者仓库现拉的，对卡作者来说这道限制已经挡不住什么。
+   建议改成：**按卡一个"允许联网资源"开关**（图片、界面代码、库一起管），Muse 代取，但只取这张卡里出现过的主机
+   （自动从卡里提出来，打开开关时列给用户看），只允许 GET，按哈希缓存。真正挡住泄露的是桥：拿不到密钥、
+   私密卡和真相，生成要限速。这条和你已定的不一样，需要你再拍板。
+2. **"按卡允许 CDN"从可选变成刚需。** 不开就几乎没有卡能显示界面；关着时显示回退面板，并提示"这张卡的界面要从网上加载"。
+3. **不锁版本的远程代码**（11 部）：Muse 第一次取到就缓存，之后照用缓存；提供"检查更新"按钮，不自动更新，
+   避免作者一改代码，正在玩的故事线就跟着变。
+4. **MVU 本体不在网页里跑**：识别"从 CDN 加载 MVU"的脚本，换成 Muse 自己的 `Mvu` 对象（背后是 Dart 里已有的
+   MVU 解析）。zod 变量结构（9 部）第一批先不支持，变量照常读写，只是没有类型校验和取值范围；以后可以在脚本
+   网页里截下 `registerMvuSchema` 拿到结构再用。
+5. **卡的后台脚本比预想的普遍**：有成品卡的 12 部里，几乎每部都带。第二步只需要识别并跳过 MVU 和变量结构脚本；
+   其余后台脚本（如本格修仙的"世界推进"）放到第三步，用隐藏网页框跑。
+6. **工作量**：第一步要把"请求拦截、Muse 代取、缓存、自定义协议的源"做进去，比原估多约 1k–1.5k 行，变成
+   约 3.5k–5k 行。第二、三步不变。
+7. 世界书和提示词里的 EJS 模板（8 部）不是网页模式的事，属于"提示词模板"扩展，单独评估，不放进这三步。
+
+### 8.6 兼容层第一批（按统计按需做）
+
+按"至少 3 部用到、和 Muse 对得上"挑。
+
+**第一步（展示型）**
+- 预置全局对象：`$` / jQuery、`_`、`z`（zod）、`Vue`、`toastr`、`YAML`，以及 Font Awesome、Tailwind 的样式；
+  另缓存常见的 ES module 依赖（pinia、async-wait-until、klona、zod、json5、compare-versions、jsonrepair、gsap、marked）。
+- `alert` / `confirm` / `prompt` 改成 Muse 的对话框；`window.parent` 指向网页自己的全局对象。
+- 每张卡的 localStorage（按卡的源隔开，跟着卡走，不进备份）。
+- `errorCatched`（纯 JS 小工具）、`getCurrentMessageId`、`getLastMessageId`。
+
+**第二步（状态型）**
+- 变量：`getVariables`、`getAllVariables`、`updateVariablesWith`、`insertOrAssignVariables`、`replaceVariables`，
+  只开放 `message` 和 `chat` 两种范围，`global` / `character` / `preset` 返回空。
+- MVU：`waitGlobalInitialized('Mvu')`、`Mvu.getMvuData`、`Mvu.replaceMvuData`、`Mvu.events` 及
+  `mag_variable_update_started` / `_ended` 事件。
+- 消息（只读）：`getChatMessages`，只给公开消息的显示文本。
+- 事件：`eventOn` / `eventRemoveListener`，先接 `CHAT_CHANGED`、`MESSAGE_SWIPED`、`MESSAGE_DELETED`、
+  `MESSAGE_RECEIVED`、`MESSAGE_UPDATED`、`MESSAGE_SENT`、`CHARACTER_MESSAGE_RENDERED`、生成开始和结束。
+- `substitudeMacros`：走 Muse 自己的宏展开。
+- 世界书只读：`getCharWorldbookNames`、`getWorldbook`，只给公开条目。
+
+**第三步（交互型）**
+- `triggerSlash` 只认 `/send`、`/trigger`、`/setinput`（`/pass` 当空操作），其余返回"不支持"。
+- `createChatMessages`、`setChatMessages`：只能动本故事线最新的消息，过隐私检查，走正常的保存路径。
+- `generate`：受限版本，不能换模型、不能改提示词、要限速。
+- 卡的后台脚本（隐藏网页框）和脚本按钮（`getScriptId`、`appendInexistentScriptButtons`、`getButtonEvent`），
+  按钮放在游戏聊天页里。
+
+**先不做、需要再定的**
+- `generateRaw`、`injectPrompts`（5 部）：卡自己拼提示词或往提示词里塞东西，和"网页不能改提示词"的安全要求冲突，
+  也可能绕过角色之间的信息隔离。建议先不做，等前三步上线后看需求。
+- `updateWorldbookWith` 等改世界书的接口（3 部）：先不做。
+- 其余约 40 个各只有 1–2 部用到的接口：调用时返回"Muse 不支持"。

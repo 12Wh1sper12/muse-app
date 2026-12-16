@@ -16,9 +16,12 @@ import 'package:muse_app/core/db/app_database.dart';
 import 'package:muse_app/core/effective_history.dart';
 import 'package:muse_app/core/engine.dart';
 import 'package:muse_app/core/services/key_store.dart';
+import 'package:muse_app/ui/chat/chat_reading_view.dart';
 import 'package:muse_app/ui/game/game_chat_page.dart';
 import 'package:muse_app/ui/game/game_page.dart';
 import 'package:muse_app/ui/library/library_navigation.dart';
+import 'package:muse_app/ui/theme/muse_tokens.dart';
+import 'package:muse_app/ui/theme/muse_shell_tokens.dart';
 
 class _MemoryKeys implements KeyStoreBackend {
   final values = <String, String>{};
@@ -482,6 +485,11 @@ void main() {
       expect(find.byType(GameChatPage), findsOneWidget);
       expect(find.text('起雾'), findsWidgets);
       expect(find.text('雾港 · 林砚、阿澄与你'), findsOneWidget);
+      // The messages are drawn in the game palette, like the shell.
+      final reader = find.byType(ChatReadingView);
+      expect(t.widget<ChatReadingView>(reader).pagePalette, isTrue);
+      expect(Theme.of(t.element(reader)).extension<MusePaletteTheme>()?.canvas,
+          MuseShellPalette.game.canvas);
 
       // 幕后: the secret is shown to the player, directives are saved.
       await tap(t, find.byKey(const Key('game-chat-backstage')));

@@ -74,6 +74,11 @@ class ChatReadingView extends StatefulWidget {
   final Widget Function(ChatMessage)? quarantineActions;
   final ChatReadingLook look;
 
+  /// Draw the prose in the page theme's fixed [MusePaletteTheme] (a mode
+  /// shell's palette) instead of the stock palette. The book look always
+  /// does.
+  final bool pagePalette;
+
   /// Shown above the first turn (the book page's chapter heading).
   final Widget? header;
   const ChatReadingView({
@@ -95,6 +100,7 @@ class ChatReadingView extends StatefulWidget {
     this.quarantineActions,
     required this.actions,
     this.look = ChatReadingLook.chat,
+    this.pagePalette = false,
     this.header,
   });
   @override
@@ -520,11 +526,12 @@ class _ChatReadingViewState extends State<ChatReadingView> {
     ChatFrameProbe.count('reading');
     final w = widget.workspace;
     final theme = Theme.of(context);
-    // The book look draws in its page's fixed palette. The chat look keeps
-    // the stock palette for the brightness: the app theme's palette is
-    // interpolated while the theme animates, and paragraphs are cached.
+    // Mode shells (the book, the game) draw in their page's fixed palette.
+    // The old chat page keeps the stock palette for the brightness: the app
+    // theme's palette is interpolated while the theme animates, and
+    // paragraphs are cached.
     final style = NarrativeStyle.reading(theme.brightness,
-        palette: widget.look == ChatReadingLook.book
+        palette: widget.look == ChatReadingLook.book || widget.pagePalette
             ? theme.extension<MusePaletteTheme>()
             : null);
     final isPreview = w.isPreview;

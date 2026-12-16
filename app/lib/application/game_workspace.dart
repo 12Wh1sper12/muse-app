@@ -172,6 +172,7 @@ class GameWorkspaceController extends ObservableState {
     required List<String> memberIds,
     required String name,
     required GameChatOpening opening,
+    List<GameChatOpening> openingVersions = const [],
     String? openingCardId,
     String? speakerStrategy,
     Map<String, String?>? managedBookSelections,
@@ -185,6 +186,7 @@ class GameWorkspaceController extends ObservableState {
           speakerStrategy:
               speakerStrategy ?? defaultGameSpeakerStrategy(memberIds.length),
           opening: opening,
+          openingVersions: openingVersions,
           openingCardId: openingCardId,
           managedBookSelections: managedBookSelections,
         );

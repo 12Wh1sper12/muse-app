@@ -1,15 +1,19 @@
 // 游戏模式（阶段 5）：副本页、新故事线、从角色库添加角色、主持席位。
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muse_app/api.dart';
 import 'package:muse_app/application/game_backstage.dart';
+import 'package:muse_app/application/chat_workspace.dart';
 import 'package:muse_app/application/game_workspace.dart';
+import 'package:muse_app/application/greeting_preview.dart';
 import 'package:muse_app/core/card_art.dart';
 import 'package:muse_app/core/chat/message_version_history.dart';
 import 'package:muse_app/core/db/app_database.dart';
+import 'package:muse_app/core/effective_history.dart';
 import 'package:muse_app/core/engine.dart';
 import 'package:muse_app/core/services/key_store.dart';
 import 'package:muse_app/ui/game/game_chat_page.dart';
@@ -156,6 +160,109 @@ void main() {
         speakerStrategy: 'round_robin',
       );
       expect(await api.getSessionSpeakerStrategy(chosen), 'round_robin');
+    });
+  });
+
+  group('saved openings', () {
+    Future<(String, String)> start(ApiClient client) async {
+      final game = GameWorkspaceController(api: client, gameId: gameId);
+      addTearDown(game.dispose);
+      await game.addFromLibrary(linYan);
+      final member = game.snapshot!.members.single.id;
+      final versions = [
+        GameChatOpening.firstMes('灯亮了。'),
+        GameChatOpening.alternate(0, '雨停了。'),
+        GameChatOpening.custom('潮水退了。'),
+      ];
+      final line = await game.createStoryLine(
+        memberIds: [member],
+        name: '起雾',
+        opening: versions[1],
+        openingVersions: versions,
+        openingCardId: member,
+      );
+      return (line, member);
+    }
+
+    test('are versions of the first message; the chat swipes them', () async {
+      final (line, member) = await start(api);
+      expect((await api.getMessages(line)).single.content, '雨停了。');
+
+      final workspace = await ChatWorkspace.open(api, line, [member],
+          versionHistory: MessageVersionHistory(db), coordinator: false);
+      addTearDown(workspace.dispose);
+      final chat = workspace.chat!;
+      final opening = chat.state.messages.single;
+      expect(chat.state.versionOf(opening), (count: 3, index: 1));
+      expect(chat.state.canSwitchVersion(opening), isTrue);
+      expect(workspace.savedOpening.text, '雨停了。');
+
+      await chat.switchVersion(opening, 1);
+      expect(chat.state.messages.single.content, '潮水退了。');
+      expect(workspace.savedOpening.text, '潮水退了。');
+      expect((await api.getMessages(line)).single.content, '潮水退了。');
+      expect(
+          (await readEffectiveHistory(db, line, defaultStoryLineId))
+              .map((m) => m.content),
+          ['潮水退了。']);
+
+      // Once the player answers, the opening is history and stays put.
+      await db.into(db.messages).insert(MessagesCompanion.insert(
+          id: 'me-1', sessionId: line, role: 'user', content: const Value('你好')));
+      await chat.refresh();
+      expect(chat.state.canSwitchVersion(chat.state.messages.first), isFalse);
+    });
+
+    test('the preview hands over its openings unless one was written', () {
+      final preview = GreetingPreview(cardId: 'c', name: '林砚', openings: [
+        GameChatOpening.firstMes('灯亮了。'),
+        GameChatOpening.alternate(0, '雨停了。'),
+      ]);
+      expect(preview.savedVersions, preview.openings);
+      preview.useOpening(GameChatOpening.custom('我写的开场。'));
+      expect(preview.savedVersions, isEmpty);
+      expect(
+          GreetingPreview(cardId: 'c', name: '林砚', openings: [
+            GameChatOpening.firstMes('灯亮了。'),
+          ]).savedVersions,
+          isEmpty);
+    });
+
+    test('a custom opening that replaced the choices is saved alone',
+        () async {
+      final game = GameWorkspaceController(api: api, gameId: gameId);
+      addTearDown(game.dispose);
+      await game.addFromLibrary(linYan);
+      final member = game.snapshot!.members.single.id;
+      final line = await game.createStoryLine(
+        memberIds: [member],
+        name: '自定',
+        opening: GameChatOpening.custom('我写的开场。'),
+        openingVersions: [
+          GameChatOpening.firstMes('灯亮了。'),
+          GameChatOpening.alternate(0, '雨停了。'),
+        ],
+        openingCardId: member,
+      );
+      final rows = await (db.select(db.messages)
+            ..where((t) => t.sessionId.equals(line)))
+          .get();
+      expect(rows.single.content, '我写的开场。');
+      expect(rows.single.groupId, isNull);
+    });
+
+    test('strict story lines switch openings too', () async {
+      final strict = ApiClient.forDatabase(db,
+          cardArtStore: CardArtStore(root.path),
+          strictSessionAllowed: (_) => true);
+      final (line, _) = await start(strict);
+      final versions = await strict.getMessageVersions(line,
+          (await strict.getMessages(line)).single.groupId!);
+      expect(versions.map((m) => m.content), ['灯亮了。', '雨停了。', '潮水退了。']);
+      await strict.selectMessageVersion(line,
+          (await strict.getMessages(line)).single.groupId!,
+          versions.first.messageId!);
+      expect((await strict.getMessages(line)).single.content, '灯亮了。');
     });
   });
 

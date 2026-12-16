@@ -91,6 +91,10 @@ class GreetingPreview {
 
   GameChatOpening get selected =>
       _override ?? (openings.isEmpty ? GameChatOpening.none : openings[index]);
+  /// The openings saved as versions of the first message, so the chat can
+  /// still swipe between them; none when a custom opening replaced them.
+  List<GameChatOpening> get savedVersions =>
+      _override == null && openings.length > 1 ? openings : const [];
   bool get canSwitch => !frozen && _override == null && openings.length > 1;
   bool get showSwitcher => _override == null && openings.length > 1;
   void switchBy(int delta) {

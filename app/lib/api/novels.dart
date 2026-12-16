@@ -454,6 +454,8 @@ extension ApiNovels on ApiClient {
   ///
   /// 新界面新建对话（一条故事线）的唯一入口，副本和书都走这里；开场可选
   /// 卡片开场白、备选开场白或自定义文本（AI 生成的开场也以自定义文本落库）。
+  /// [openingVersions] 是预览里可选的全部开场：[opening] 在其中时，它们一起
+  /// 存成第一条消息的版本，聊天里可以左右滑着换。
   /// createSession / createGroupSession / createGroupFromSingle / startGameChat
   /// 只服务旧页面，随旧页面一起退场。
   Future<
@@ -466,6 +468,7 @@ extension ApiNovels on ApiClient {
     List<String>? memberIds, // 可选：指定成员卡 ID；为空则用小说内全部卡
     String name = '',
     GameChatOpening opening = GameChatOpening.none,
+    List<GameChatOpening> openingVersions = const [],
     String? openingCardId,
     Map<String, String?>? managedBookSelections,
     String? speakerStrategy,
@@ -524,18 +527,41 @@ extension ApiNovels on ApiClient {
               name: name,
               finish: (sid) => withEffectiveHistoryMutation(
                   _db, sid, defaultStoryLineId, () async {
-                if (opening.kind != GameOpeningKind.none &&
-                    opening.text.trim().isNotEmpty) {
+                if (opening.kind == GameOpeningKind.none ||
+                    opening.text.trim().isEmpty) {
+                  return;
+                }
+                // 各个开场存成第一条消息的版本（同一组），选中预览里那条；
+                // 之后在聊天里左右滑就能换开场，只要还没有后续消息。
+                final versions = [
+                  for (final v in openingVersions)
+                    if (v.kind != GameOpeningKind.none &&
+                        v.text.trim().isNotEmpty)
+                      v,
+                ];
+                final selected = versions.indexWhere((v) =>
+                    v.kind == opening.kind &&
+                    v.alternateIndex == opening.alternateIndex &&
+                    v.text.trim() == opening.text.trim());
+                final saved = versions.length > 1 && selected >= 0
+                    ? versions
+                    : [opening];
+                final groupId = saved.length > 1 ? newId() : null;
+                for (var i = 0; i < saved.length; i++) {
                   await _db.into(_db.messages).insert(MessagesCompanion.insert(
-                      id: newId(),
+                      id: i == 0 && groupId != null ? groupId : newId(),
                       sessionId: sid,
                       role: 'assistant',
                       characterId: Value(openingCardId),
-                      content: Value(opening.text.trim()),
+                      content: Value(saved[i].text.trim()),
                       provenance: Value(jsonEncode({
                         'kind': 'game_opening',
-                        'source': opening.provenance
-                      }))));
+                        'source': saved[i].provenance
+                      })),
+                      groupId: Value(groupId),
+                      version: Value(groupId == null ? 0 : i),
+                      isSelected:
+                          Value(groupId == null || i == selected)));
                 }
               }),
             );

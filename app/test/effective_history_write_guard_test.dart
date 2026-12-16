@@ -25,6 +25,9 @@ const _reviewedWrites = {
   // The director ledger is a variant. Its receipt changes only provenance.
   'core/chat/generation_handler.dart:_handleUserLegacy': ['into'],
   'core/chat/director_batch.dart:save': ['update'],
+  // finalizeEffectiveHistoryMutation runs it inside the caller's history
+  // transaction. It changes only the last message's state snapshot.
+  'core/effective_history.dart:_followStateSnapshot': ['update'],
 };
 
 void main() {
@@ -89,6 +92,11 @@ bool _usesReviewedProtocol(String site, AstNode write) {
       return _enclosingTransaction(write) != null &&
           (statement?.contains("variant: const Value('director_ledger')") ??
               false);
+    case 'core/effective_history.dart:_followStateSnapshot':
+      final statement = write.thisOrAncestorOfType<Statement>()?.toSource();
+      return statement?.endsWith(
+              '.write(MessagesCompanion(provenance: Value(provenance)));') ??
+          false;
     case 'core/chat/director_batch.dart:save':
       final statement = write.thisOrAncestorOfType<Statement>()?.toSource();
       return statement?.endsWith(

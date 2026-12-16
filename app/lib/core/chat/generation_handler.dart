@@ -561,6 +561,14 @@ Future<List<SpeakerResult>> _handleUserLegacy(
   // 真实库，attempt 被丢弃后同操作重试仍可恢复。
   final turnSnapshotDb = snapshotDb ?? db;
 
+  // 状态随楼层：重新生成从目标之前那一层的快照开始，继续写从目标自己的快照
+  // 开始。只改工作副本：回合失败时随副本丢弃，提交时和新版本一起落库。
+  // 旧的直写路径没有这一步（TURN_COMMIT_CONTRACT §4）。
+  if (workingCopy != null && replyToMessageId != null) {
+    await rewindStateForVersion(db, sessionId, storyLineId, replyToMessageId,
+        inclusive: extendMessage);
+  }
+
   // 2) 加载会话 + 规划发言人（先读 convRow 以确定 effectiveStoryLineId）
   final convRow = await (db.select(db.conversations)
         ..where((t) => t.id.equals(sessionId)))

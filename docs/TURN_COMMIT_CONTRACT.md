@@ -56,6 +56,7 @@ runId + attemptId + (sessionId, storyLineId)
 
 - `effectiveHistoryDigest` 对按 createdAt/rowid 排序的有效消息投影做稳定摘要。按 `(sessionId, storyLineId)` 比较一次实际 SQLite 持久事务前后的规范序列。序列变化时，该线的 `effectiveHistoryRevision` 在同一提交中推进一次。直连用户行与各角色回复分别提交。分组重生成的截断、原版本变更和替换回复共享一次身份推进。coordinator 对整笔业务补丁只比较一次，取消、回滚和已提交重放保持基线身份。
 - 同值编辑、未选版本的正文编辑及旁路 variant 保留有效身份。显式切换故事线按既有契约推进目标线 revision。每次持久提交只在最终有效序列发生非追加变化时推进该线的 `non_append_revision`。
+- 状态随楼层（`core/state_snapshot.dart`）：每次有效序列变化，`finalizeEffectiveHistoryMutation` 在同一事务里让 `actor_state` 跟着当前线的最后一条有效消息走。新出现的或仍是最后一条的消息把当前状态存成它 `provenance.state_snapshot` 里的快照；较早的消息成为最后一条（删消息、切版本、重生成取消选中）时，状态设回它的快照，没有就往前找最近一条，整段历史都没有快照则不动。重生成和继续写在 coordinator 的工作副本开头由 `rewindStateForVersion` 设回目标之前（继续写为目标自己）的快照，回合失败随副本丢弃，提交时和新版本一起落库；legacy 直写路径没有这一步。非当前线不动，它的状态在故事线快照里。
 - 正式 Gateway 和兼容 API 委托同一受作用域约束的消息编辑及删除事务。coordinator 在提交事务内对比应用业务补丁前后的有效 digest，整库恢复在其事务内恢复 revision 并重算声明的 scope digest。删除会话移除活 scope，删除故事线移除活线及其公共摘要、私有摘要和 Agent 状态。删当前线回到 main 时，main 自身的历史保持原身份。
 - 普通聊天的消息、分组版本和 Trace 读取只在会话声明的有效故事线上进行。读取与作用域检查使用同一视图，消息修改在写事务内复核有效线。仍存活的非当前线沿用既有读取和编辑规则。退役线的历史数据按归档与备份契约保留。
 - 无来源 cursor、只有全量 digest 的记忆必须与当前 `(sessionId, storyLineId, effectiveHistoryRevision, effectiveHistoryDigest)` 完整匹配；任一历史身份变化都使其失效。

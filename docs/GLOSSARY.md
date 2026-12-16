@@ -29,6 +29,7 @@
 | 游戏聊天页 / 幕后 | `GameChatPage`、`GameBackstageSheet`（`ui/game/`）；`GameBackstageController`（`application/game_backstage.dart`） | 导演指令存在 `runtime.director.author_notes`；其余读自导演运行时、`actor_state` 列和角色卡的 `private` | 游戏模式的聊天页是对话流（群聊）。幕后是导演视角：导演开关、导演指令、导演的安排（地点、事件、局面、计划）、角色心事（秘密、状态、被怀疑、已揭示的真相与知情者）。只给玩家看，不进角色提示 |
 | 网页模式 / 前端卡 | `WebCardSettings`、`WebCardSignals`（`core/web/web_card.dart`） | 卡片 JSON 的 `extensions.muse.web`：`enabled`、`network`、`hosts`、`interactive` | 前端卡是带网页（显示层正则换出的整页 HTML）或酒馆助手脚本的卡。每张卡单独打开网页模式；页面在隔离容器里跑，默认断网。“允许联网资源”只放行卡里出现过的域名（`hosts`），只许 GET |
 | 网页块 | `BlockKind.web`（`core/chat/narrative_parser.dart`） | 不存储，渲染时解析 | 消息里一个已闭合、内容是完整网页（有 `<html>`、`<head>` 或 `<body>`）的代码块 |
+| 状态快照 / 这一层的状态 | `stateSnapshotOf`、`stateSnapshotAt`（`core/state_snapshot.dart`） | 消息 `provenance` 的 `state_snapshot`：提交后 `actor_state` 列的原文 | 每条消息的每个版本存一份它之后的状态。重新生成、滑版本、删消息后，状态跟着有效历史的最后一条走；某一层的状态是这条消息的快照，没有就往前找最近一条 |
 | 发言方式 | `speakerStrategy`（`gameSpeakerStrategies`，`application/game_workspace.dart`） | `conversations.speaker_strategy` | 群聊每轮谁说：自然（`natural`，副本群聊的默认）、轮流、全员、手动。单人故事线固定为手动 |
 | 正则脚本 | `CardRegexScript`（`core/regex.dart`） | 卡片 JSON 的 `extensions.regex_scripts`（旧卡在顶层 `regex_scripts`） | 酒馆的 regex 扩展。三层：改写保存的原文、只改发给模型的内容（`promptOnly`）、只改显示（`markdownOnly`）。导入后默认生效，在角色详情里逐条关掉 |
 | HTML 面板 | `BlockKind.panel`、`PanelNode`（`core/chat/html_panel.dart`） | 不落库，按消息原文现解析 | 消息里卡片要求的状态栏、表格、折叠块，画成原生卡片；不跑脚本 |

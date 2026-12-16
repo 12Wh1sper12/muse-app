@@ -64,6 +64,7 @@ import 'core/turn_snapshot.dart';
 import 'core/turn_model_snapshot.dart';
 import 'core/chat/strict_turn_models.dart';
 import 'core/effective_history.dart';
+import 'core/state_snapshot.dart';
 import 'core/manuscript.dart';
 import 'core/writing.dart';
 import 'core/writing_agent.dart';

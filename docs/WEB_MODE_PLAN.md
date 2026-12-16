@@ -97,7 +97,7 @@
 | `ui/web/web_card_view.dart`（新） | WebView 外壳：高度跟着 `resize` 走（有上限，超出内部滚动）、加载中占位、出错退回原生面板、"源码"和"全屏"按钮。 |
 | `ui/web/web_runtime.dart`（新） | 活跃层判定（离最新的 AI 消息距离 ≤ 1）和最多 3 个活实例的 LRU。 |
 | `ui/chat/chat_reading_view.dart` | 只在游戏聊天页（`ChatReadingLook.chat` 且新外壳）传 `webBlockBuilder`；按消息的 `characterId` 找卡、看开关。写作模式的书页先只给回退和"全屏打开"。 |
-| `ui/roster/roster_import_page.dart`、角色详情 | 前端卡提示、开关、风险说明、CDN 白名单编辑。 |
+| `ui/roster/roster_import_page.dart`、角色详情 | 前端卡提示、开关、风险说明、外部图片开关、CDN 白名单编辑。 |
 | 原生 | Android：`MainActivity` 里通过 `WebViewFlutterAndroidExternalApi.getWebView` 拿到实例，关网络、关文件访问。iOS：通过 `FWFWebViewFlutterWKWebViewExternalAPI` 拿到实例，装 `WKContentRuleList`。用一个小的方法通道由 Dart 在创建后调用。 |
 
 **和现有部件的衔接**
@@ -176,8 +176,8 @@ nonce；显示层上限只对显示层放宽；导入识别；聊天页用替身
 **风险**
 
 - 2a 动回合提交和有效历史，是全仓最敏感的地方；要先写现状测试再改，全量测试要跑多次看时序。
-- 模型状态更新原来是整列覆盖写回（`generation_handler.dart` 约 1485 行的注释），改成操作重放要确认
-  不会丢掉 `_preserveActorExtensions` 保留的东西。
+- 模型状态更新原来是整列覆盖写回（`generation_handler.dart` 约 1485 行的注释），设回快照时要确认
+  不会丢掉 `_preserveActorExtensions` 保留的东西；快照和 `actor_state` 列要始终一致。
 - 压平再还原有损：键名里本来带点、或者数组路径，还原不回原样。可以在操作里多存一份原始路径来还原。
 
 ## 4. 第三步：交互型
@@ -217,7 +217,7 @@ nonce；显示层上限只对显示层放宽；导入识别；聊天页用替身
 | 步骤 | 主要改动 | 规模（含测试） | 主要风险 |
 | --- | --- | --- | --- |
 | 1 展示型 | 新依赖和原生关网；解析器 `BlockKind.web`；`core/web/` 组装；`ui/web/`；显示层上限；导入和开关 | 2.5k–3.5k 行 + 原生 | 平台视图性能；原生关网只能真机验 |
-| 2 状态型 | 状态随楼层（provenance + 重放）；桥读写；隐私过滤；正则里的变量宏 | 2.5k–3.5k 行 | 动回合提交 |
+| 2 状态型 | 状态随楼层（每层快照存 provenance）；桥读写；隐私过滤；正则里的变量宏 | 2.5k–3.5k 行 | 动回合提交 |
 | 3 交互型 | 接口统计；兼容层；限速；卡级脚本 | 3k–5k 行 | 兼容面大；费用和安全 |
 
 数据库结构三步都不改（开关在卡 JSON，状态快照在 `provenance`），备份格式不变。

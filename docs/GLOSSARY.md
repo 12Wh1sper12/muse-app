@@ -31,6 +31,9 @@
 | 正则脚本 | `CardRegexScript`（`core/regex.dart`） | 卡片 JSON 的 `extensions.regex_scripts`（旧卡在顶层 `regex_scripts`） | 酒馆的 regex 扩展。三层：改写保存的原文、只改发给模型的内容（`promptOnly`）、只改显示（`markdownOnly`）。导入后默认生效，在角色详情里逐条关掉 |
 | HTML 面板 | `BlockKind.panel`、`PanelNode`（`core/chat/html_panel.dart`） | 不落库，按消息原文现解析 | 消息里卡片要求的状态栏、表格、折叠块，画成原生卡片；不跑脚本 |
 | 继续写 / 续写 | `ChatController.continueMessage`（`extendMessage`）/ `resumePartialReply`（`resumePartial`） | 最后一条 AI 消息的新版本：原文 + 接着写的部分 | 继续写接任何一条最新的 AI 回复；续写只接被截断的回复。输入栏的"继续"（`continueConversation`）是另说一条新消息 |
+| 昵称 | `macroCharName`（`core/prompt.dart`） | 卡 JSON 的 `nickname`（V3） | 有昵称时 `{{char}}` 读作昵称（提示词和开场白里），列表和标题仍用卡名 |
+| 仅群聊开场白 | `GreetingPreview.load(group: true)` | 卡 JSON 的 `group_only_greetings`（V3） | 只在多人的故事线 / 对话里作为备选开场出现，排在普通开场白之后，按自定义开场保存 |
+| 只对指定角色生效 | `worldbookEntryAppliesTo` / `worldbookEntriesFor`（`core/worldbook.dart`） | 世界书条目的 `characterFilter`（卡内世界书为 `extensions.character_filter`） | 酒馆的角色过滤：按卡名、昵称、标签匹配，可设为排除。会话书命中按每个发言角色再筛一次 |
 | 玩家设定 | `PlayerPersona`（`core/persona.dart`） | 本机偏好 `pref_player_persona`（不进数据库和备份） | 酒馆的 persona：`{{user}}` 的名字和发给模型的自我介绍。没起名时提示词里叫"玩家"，开场白里叫"你"。在设置、书页和书里的对话页菜单里都能改（`ui/settings/player_persona_page.dart`） |
 
 写作模式不设旁白角色。

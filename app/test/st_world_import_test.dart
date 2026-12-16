@@ -155,12 +155,17 @@ void main() {
     test('reports rules kept without effect instead of rejecting', () {
       final warnings =
           parseWorldbookImportFile(stWorldFile(), 'w.json').warnings;
-      expect(warnings, hasLength(4));
+      expect(warnings, hasLength(3));
       expect(warnings, isNot(contains(contains('递归'))));
       expect(warnings, contains(contains('作者注')));
       expect(warnings, contains(contains('outlet')));
       expect(warnings, contains(contains('「整词匹配」')));
-      expect(warnings, contains(contains('指定角色')));
+      // 只对指定角色生效 is supported now: kept, without a warning.
+      expect(warnings, isNot(contains(contains('指定角色'))));
+      final kept = parseWorldbookImportFile(stWorldFile(), 'w.json')
+          .entries
+          .where((e) => e['characterFilter'] != null);
+      expect(kept.single['characterFilter']['names'], ['Mara']);
       for (final warning in warnings) {
         expect(warning, startsWith('1 个条目'));
       }
@@ -326,14 +331,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('North Pier'), findsOneWidget);
       expect(find.textContaining('5 个条目'), findsOneWidget);
-      for (var index = 0; index < 4; index++) {
+      for (var index = 0; index < 3; index++) {
         expect(find.byKey(Key('worldbook-import-warning-$index')),
             findsOneWidget);
       }
-      expect(find.byKey(const Key('worldbook-import-warning-4')), findsNothing);
+      expect(find.byKey(const Key('worldbook-import-warning-3')), findsNothing);
       final confirm = find.byKey(const Key('confirm-worldbook-import'));
-      await tester.scrollUntilVisible(confirm, 200,
-          scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(confirm);
+      await tester.pumpAndSettle();
       await tester.tap(confirm);
       await tester.pumpAndSettle();
       expect((await api.listWorldbooks()).single['name'], 'North Pier');

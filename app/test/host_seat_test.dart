@@ -249,7 +249,7 @@ void main() {
       final created =
           await api.createCardFromTemplate(template['name'] as String);
       final card = await api.getCard(created['id'] as String);
-      expect(readMultiCharacterMark(card!),
+      expect(readMultiCharacterMark(card),
           const MultiCharacterMark.multi(seat: CardSeat.host),
           reason: template['name'] as String);
     }

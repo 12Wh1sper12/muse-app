@@ -1,5 +1,6 @@
 import '../api.dart';
 import '../core/macro.dart';
+import '../core/prompt.dart' show macroCharName;
 import '../core/regex.dart';
 import '../core/util.dart' show newId;
 
@@ -33,15 +34,18 @@ class GreetingPreview {
 
   static String _same(String text) => text;
 
+  /// [group]: the opening starts a group story line, so the card's
+  /// group-only greetings (`group_only_greetings`) are offered too, after
+  /// the others, as custom openings.
   static Future<GreetingPreview> load(ApiClient api, String cardId,
-      {String? operationId}) async {
+      {String? operationId, bool group = false}) async {
     final card = await api.getCard(cardId);
     if (card.isEmpty) throw StateError('角色卡已不存在');
     final name = card['name']?.toString() ?? '未命名角色';
     // 开场直接对玩家说话：玩家没起名时 {{user}} 读作"你"。
     final player = await api.playerPersona();
     final macros = MacroContext(
-      char: name,
+      char: macroCharName(card),
       user: player.openingName,
       persona: player.description.trim(),
       description: card['description']?.toString() ?? '',
@@ -70,6 +74,10 @@ class GreetingPreview {
           if (alternates[i] is String &&
               (alternates[i] as String).trim().isNotEmpty)
             GameChatOpening.alternate(i, render(alternates[i] as String)),
+      if (card['group_only_greetings'] case final List groupOnly when group)
+        for (final greeting in groupOnly)
+          if (greeting is String && greeting.trim().isNotEmpty)
+            GameChatOpening.custom(render(greeting)),
     ];
     final file = await api.cardAvatarFile(card['avatar']?.toString());
     return GreetingPreview(

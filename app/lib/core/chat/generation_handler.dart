@@ -1455,6 +1455,7 @@ Future<List<SpeakerResult>> _handleUserLegacy(
     // 取消（停止按钮）：当前角色的部分输出已在 runCharacterTurn 内落库，跳过后续发言人
     if (cancelToken?.isCancelled ?? false) break;
     final card = cards[sp];
+    final speakerSession = worldbookEntriesFor(matchedSession, card);
 
     // T2-13（P1-2）：每角色 turn 前从 DB 重读游戏引擎视图（actor_state +
     // runtime.director）。旧实现循环外一次性读快照、循环内共享——角色 B 基于
@@ -1581,8 +1582,11 @@ Future<List<SpeakerResult>> _handleUserLegacy(
         defaultProvider: defaultProvider,
         chatText: chatText,
         turnHistory: turnHistory,
-        sessionLore: sessionLore,
-        matchedSession: matchedSession,
+        // 酒馆的"只对指定角色生效"：会话书命中按发言角色再筛一次。
+        sessionLore: identical(speakerSession, matchedSession)
+            ? sessionLore
+            : formatLore(speakerSession),
+        matchedSession: speakerSession,
         retrievedRows: retrievedRows,
         truncator: preparedModels == null
             ? truncator

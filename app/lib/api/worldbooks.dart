@@ -453,12 +453,8 @@ Map<String, dynamic> _fromSillyTavernEntry(Map<String, dynamic> entry,
       warn('使用了「${rule.value}」，Muse 暂不支持，已保留但不生效。');
     }
   }
-  final filter = entry['characterFilter'];
-  if (filter is Map &&
-      ((filter['names'] is List && (filter['names'] as List).isNotEmpty) ||
-          (filter['tags'] is List && (filter['tags'] as List).isNotEmpty))) {
-    warn('只对指定角色生效，Muse 暂不支持，已保留但对所有角色生效。');
-  }
+  // characterFilter（只对指定角色生效）原样保留：会话书命中按发言角色的
+  // 名字、昵称和标签再筛一次（worldbookEntryAppliesTo）。
 
   if (extensions.isNotEmpty) entry['extensions'] = extensions;
   return entry;

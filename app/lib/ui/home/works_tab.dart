@@ -9,7 +9,7 @@ import '../components/muse_page_header.dart';
 import '../library/global_workspace_navigation.dart';
 import '../library/library_navigation.dart';
 import '../book/book_page.dart';
-import '../library/novel_detail_page.dart';
+import '../game/game_page.dart';
 import '../theme/muse_shell_tokens.dart';
 
 /// Product words for one kind of work.
@@ -34,7 +34,7 @@ extension NovelKindWords on NovelKind {
 }
 
 /// The 游戏 or 写作 tab: works of one kind, newest first. A book opens the
-/// book page; a 副本 uses the existing work page until phase 5.
+/// book page, a 副本 the 副本 page.
 class WorksTab extends StatefulWidget {
   final ApiClient api;
   final LibraryNavigation navigation;
@@ -126,9 +126,9 @@ class _WorksTabState extends State<WorksTab> {
                     navigation: widget.navigation,
                     initialTitle: work.name,
                   ),
-                NovelKind.game => NovelDetailPage(
+                NovelKind.game => GamePage(
                     api: widget.api,
-                    novelId: work.id,
+                    gameId: work.id,
                     navigation: widget.navigation,
                     initialTitle: work.name,
                   ),

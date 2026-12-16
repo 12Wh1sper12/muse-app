@@ -740,3 +740,55 @@ WorldbookExplainResult scanWorldbookExplain(
   }
   return WorldbookExplainResult(matched: matched, explains: explains);
 }
+
+// ── 只对指定角色生效（酒馆的 characterFilter，阶段 5） ─────────────────────
+
+/// 酒馆世界书条目的"只对指定角色生效"：`characterFilter`（世界书文件）或
+/// `extensions.character_filter`（卡内世界书），形如
+/// `{isExclude: bool, names: [...], tags: [...]}`。名字按卡名或昵称比较，
+/// 标签按卡的 tags 比较，都不分大小写。没有过滤或过滤为空时对所有角色生效；
+/// `isExclude` 为真时反过来，列出的角色看不到。
+bool worldbookEntryAppliesTo(Map<String, dynamic> entry,
+    {required Iterable<String> names, Iterable<String> tags = const []}) {
+  final raw = entry['characterFilter'] ??
+      switch (entry['extensions']) {
+        final Map extensions => extensions['character_filter'],
+        _ => null,
+      };
+  if (raw is! Map) return true;
+  Set<String> lower(Object? list) => {
+        if (list is List)
+          for (final item in list)
+            if (item is String && item.trim().isNotEmpty)
+              item.trim().toLowerCase(),
+      };
+  final wantedNames = lower(raw['names']);
+  final wantedTags = lower(raw['tags']);
+  if (wantedNames.isEmpty && wantedTags.isEmpty) return true;
+  final listed =
+      names.any((n) => wantedNames.contains(n.trim().toLowerCase())) ||
+          tags.any((t) => wantedTags.contains(t.trim().toLowerCase()));
+  return raw['isExclude'] == true ? !listed : listed;
+}
+
+/// [entries] the character on [card] may see (see [worldbookEntryAppliesTo]).
+/// Returns [entries] itself when nothing is filtered out.
+List<Map<String, dynamic>> worldbookEntriesFor(
+    List<Map<String, dynamic>> entries, Map<String, dynamic>? card) {
+  if (entries.isEmpty) return entries;
+  final names = [
+    for (final key in const ['name', 'nickname'])
+      if (card?[key] case final String value when value.trim().isNotEmpty)
+        value,
+  ];
+  final tags = [
+    if (card?['tags'] case final List list)
+      for (final tag in list)
+        if (tag is String) tag,
+  ];
+  final kept = [
+    for (final entry in entries)
+      if (worldbookEntryAppliesTo(entry, names: names, tags: tags)) entry,
+  ];
+  return kept.length == entries.length ? entries : kept;
+}

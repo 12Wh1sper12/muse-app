@@ -40,6 +40,7 @@ import '../agent/projection.dart';
 import '../agent/tools/builtin_readonly.dart';
 import 'character_turn.dart';
 import 'director.dart';
+import '../multi_character.dart'; // 阶段 5 主持席位
 import 'director_batch.dart';
 import 'director_memory.dart'; // C12 导演梗概检查点
 import 'relationships.dart'; // M2-B2 T2 关系系统（规则兜底评估，只读公开流）
@@ -700,6 +701,7 @@ Future<List<SpeakerResult>> _handleUserLegacy(
           rotationIndex: ctx.rotationIndex,
           autoContinue: ctx.autoContinue,
           spokenSinceUser: spokenSinceUser,
+          hostId: hostMemberId(ctx.memberIds, cards),
         );
   final bindings = activeBindings(convRow);
   if (strictModels != null && plan.speakers.isEmpty) {
@@ -1243,6 +1245,7 @@ Future<List<SpeakerResult>> _handleUserLegacy(
           // M2-B4 T3：怀疑台账只进导演轮（角色轮绝不注入）。
           suspicionEntries: suspicionSnapshot,
           idToName: truthNames,
+          castBlock: directorCastBlockFor(ctx.memberIds, cards, truthNames),
           // 剧场模式 A5：全场卡私密 needle——不知情模式下导演 prompt 发前
           // 断言 + 产出 warn（全知模式 runDirectorAgent 内忽略）。
           secretNeedles: collectAllSecretNeedles(cards),
@@ -1452,6 +1455,7 @@ Future<List<SpeakerResult>> _handleUserLegacy(
     // 取消（停止按钮）：当前角色的部分输出已在 runCharacterTurn 内落库，跳过后续发言人
     if (cancelToken?.isCancelled ?? false) break;
     final card = cards[sp];
+    final speakerSession = worldbookEntriesFor(matchedSession, card);
 
     // T2-13（P1-2）：每角色 turn 前从 DB 重读游戏引擎视图（actor_state +
     // runtime.director）。旧实现循环外一次性读快照、循环内共享——角色 B 基于
@@ -1578,8 +1582,11 @@ Future<List<SpeakerResult>> _handleUserLegacy(
         defaultProvider: defaultProvider,
         chatText: chatText,
         turnHistory: turnHistory,
-        sessionLore: sessionLore,
-        matchedSession: matchedSession,
+        // 酒馆的"只对指定角色生效"：会话书命中按发言角色再筛一次。
+        sessionLore: identical(speakerSession, matchedSession)
+            ? sessionLore
+            : formatLore(speakerSession),
+        matchedSession: speakerSession,
         retrievedRows: retrievedRows,
         truncator: preparedModels == null
             ? truncator

@@ -30,8 +30,16 @@ class BookAddCharacterSheet extends StatefulWidget {
   /// Library cards already in the book.
   final Set<String> inBook;
 
-  const BookAddCharacterSheet(
-      {super.key, required this.api, required this.inBook});
+  /// What the work is called (书 or 副本), and the prefix of the keys.
+  final String noun, keyPrefix;
+
+  const BookAddCharacterSheet({
+    super.key,
+    required this.api,
+    required this.inBook,
+    this.noun = '书',
+    this.keyPrefix = 'book',
+  });
 
   @override
   State<BookAddCharacterSheet> createState() => _BookAddCharacterSheetState();
@@ -68,7 +76,7 @@ class _BookAddCharacterSheetState extends State<BookAddCharacterSheet> {
                             MuseShellType.title.copyWith(color: palette.ink)),
                   ),
                   TextButton.icon(
-                    key: const Key('book-add-import'),
+                    key: Key('${widget.keyPrefix}-add-import'),
                     onPressed: () => Navigator.of(context)
                         .pop<BookAddCharacterChoice>(const ImportIntoBook()),
                     icon: const Icon(Icons.file_open_outlined, size: 18),
@@ -79,13 +87,13 @@ class _BookAddCharacterSheetState extends State<BookAddCharacterSheet> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Text('从角色库选一张。书里放的是副本，改了不影响角色库。',
+              child: Text('从角色库选一张。${widget.noun}里放的是复制品，改了不影响角色库。',
                   style: MuseShellType.label.copyWith(color: palette.ink2)),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
               child: TextField(
-                key: const Key('book-add-search'),
+                key: Key('${widget.keyPrefix}-add-search'),
                 controller: _query,
                 onChanged: (_) => setState(() {}),
                 decoration: const InputDecoration(
@@ -124,7 +132,7 @@ class _BookAddCharacterSheetState extends State<BookAddCharacterSheet> {
                   if (cards.isEmpty) {
                     return Center(
                       child: Text('角色库还是空的，先导入一张角色卡。',
-                          key: const Key('book-add-empty'),
+                          key: Key('${widget.keyPrefix}-add-empty'),
                           style: MuseShellType.label
                               .copyWith(color: palette.ink2)),
                     );
@@ -136,7 +144,7 @@ class _BookAddCharacterSheetState extends State<BookAddCharacterSheet> {
                       final card = shown[index];
                       final added = widget.inBook.contains(card.id);
                       return ListTile(
-                        key: Key('book-add-card-${card.id}'),
+                        key: Key('${widget.keyPrefix}-add-card-${card.id}'),
                         enabled: !added,
                         contentPadding:
                             const EdgeInsets.symmetric(horizontal: 20),
@@ -165,7 +173,7 @@ class _BookAddCharacterSheetState extends State<BookAddCharacterSheet> {
                                 style: MuseShellType.caption
                                     .copyWith(color: palette.ink3)),
                         trailing: added
-                            ? Text('已在书里',
+                            ? Text('已在${widget.noun}里',
                                 style: MuseShellType.caption
                                     .copyWith(color: palette.ink3))
                             : Icon(Icons.add, color: palette.accent),

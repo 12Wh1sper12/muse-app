@@ -13,7 +13,7 @@ import 'package:muse_app/application/chat_session.dart';
 import 'package:muse_app/core/card_art.dart';
 import 'package:muse_app/core/db/app_database.dart';
 import 'package:muse_app/ui/book/book_page.dart';
-import 'package:muse_app/ui/library/novel_detail_page.dart';
+import 'package:muse_app/ui/game/game_page.dart';
 import 'package:muse_app/ui/muse_app.dart';
 import 'package:muse_app/ui/roster/roster_detail_page.dart';
 import 'package:muse_app/ui/roster/roster_import_page.dart';
@@ -142,9 +142,9 @@ void main() {
       expect(find.text('雾港').hitTestable(), findsNothing);
 
       await tap(t, find.text('灯塔手记'));
-      // A book opens the book page; a 副本 keeps the old work page.
+      // A book opens the book page, a 副本 the 副本 page.
       expect(find.byType(BookPage), findsOneWidget);
-      expect(find.byType(NovelDetailPage), findsNothing);
+      expect(find.byType(GamePage), findsNothing);
     });
 
     testWidgets('a new 副本 from the 游戏 tab is a game work', (t) async {
@@ -158,8 +158,9 @@ void main() {
       expect(
           await t.runAsync(() => api.listNovelSummaries(kind: NovelKind.book)),
           isEmpty);
-      // The new work opens right away.
-      expect(find.byType(NovelDetailPage), findsOneWidget);
+      // The new work opens right away, on the 副本 page.
+      expect(find.byType(GamePage), findsOneWidget);
+      expect(find.text('午夜集市'), findsWidgets);
     });
 
     testWidgets('an empty name is refused', (t) async {

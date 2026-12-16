@@ -427,3 +427,64 @@ List<String> _castNames(String body) {
   if (bullets.length >= 3) return bullets;
   return const [];
 }
+
+// ── 副本里的主持席位（阶段 5） ────────────────────────────────────────────
+//
+// 一个副本最多一个主持（副本页保证）。群聊里主持负责旁白、环境和卡里写到的
+// 其他人物；其余成员各由一个 Agent 扮演，主持不替他们说话。没人被点名时，
+// 主持是默认发言人；导演安排配角出声或环境变化时，也交给主持。
+
+/// 这张卡在副本里坐主持席位。
+bool isHostCard(Map<String, dynamic>? card) {
+  if (card == null) return false;
+  final mark = readMultiCharacterMark(card);
+  return mark != null && mark.multiCharacter && mark.seat == CardSeat.host;
+}
+
+/// 群聊里坐主持席位的成员；单人对话或没有主持时为 null。多于一个时取
+/// 成员顺序里的第一个。
+String? hostMemberId(
+    List<String> memberIds, Map<String, Map<String, dynamic>> cards) {
+  if (memberIds.length < 2) return null;
+  for (final id in memberIds) {
+    if (isHostCard(cards[id])) return id;
+  }
+  return null;
+}
+
+/// 主持自己的提示：哪些角色由别的 Agent 扮演。[otherNames] 为空时不写。
+String hostSeatPrompt(List<String> otherNames) {
+  if (otherNames.isEmpty) return '';
+  return '[主持席位]\n'
+      '你是这场戏的主持：负责旁白、环境，以及设定里写到、但不在下面名单里的其他人物。\n'
+      '以下角色由其他 Agent 扮演，不要替他们说话、行动或描写他们的内心：'
+      '${otherNames.join('、')}。\n'
+      '需要他们出场时，只写到他们出现或被问到为止，把回应留给他们。'
+      '也不要替{{user}}说话或做决定。';
+}
+
+/// 导演回合上下文里的出场与席位说明。没有主持时为空。
+String directorCastBlock(
+    {required String hostName, required List<String> otherNames}) {
+  final buf = StringBuffer()
+    ..writeln('### 出场与席位')
+    ..writeln('主持：$hostName。负责旁白、环境和卡里的其他人物（NPC）；'
+        '需要配角出声或环境变化时，安排给主持。');
+  if (otherNames.isNotEmpty) {
+    buf.writeln('其他角色各由一个 Agent 扮演：${otherNames.join('、')}。'
+        '他们的言行由他们自己决定，主持不代演。');
+  }
+  return buf.toString();
+}
+
+/// [directorCastBlock] for a session: empty without a host. [names] maps
+/// member ids to display names.
+String directorCastBlockFor(List<String> memberIds,
+    Map<String, Map<String, dynamic>> cards, Map<String, String> names) {
+  final host = hostMemberId(memberIds, cards);
+  if (host == null) return '';
+  return directorCastBlock(hostName: names[host] ?? host, otherNames: [
+    for (final id in memberIds)
+      if (id != host) names[id] ?? id,
+  ]);
+}

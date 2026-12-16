@@ -38,7 +38,7 @@ class _BookNewConversationSheetState extends State<BookNewConversationSheet> {
   String? _error;
 
   Future<GreetingPreview> _load(String cardId) =>
-      GreetingPreview.load(widget.api, cardId);
+      GreetingPreview.load(widget.api, cardId, group: _selected.length > 1);
 
   @override
   void dispose() {
@@ -51,12 +51,18 @@ class _BookNewConversationSheetState extends State<BookNewConversationSheet> {
 
   void _toggle(String id, bool on) {
     setState(() {
+      final wasGroup = _selected.length > 1;
       if (on) {
         if (!_selected.contains(id)) _selected.add(id);
       } else if (_selected.length > 1) {
         _selected.remove(id);
       }
-      if (!_selected.contains(_opener)) _setOpener(_selected.first);
+      if (!_selected.contains(_opener)) {
+        _setOpener(_selected.first);
+      } else if (wasGroup != _selected.length > 1) {
+        // Group-only greetings come and go with the second member.
+        _opening = _load(_opener);
+      }
       _error = null;
     });
   }
@@ -148,8 +154,8 @@ class _BookNewConversationSheetState extends State<BookNewConversationSheet> {
               controller: _name,
               enabled: !_saving,
               maxLength: 120,
-              decoration: const InputDecoration(
-                  hintText: '对话名（可不填）', counterText: ''),
+              decoration:
+                  const InputDecoration(hintText: '对话名（可不填）', counterText: ''),
             ),
             const SizedBox(height: 16),
             Text('谁参加',
@@ -215,16 +221,27 @@ class _BookNewConversationSheetState extends State<BookNewConversationSheet> {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxHeight: 180),
-                        child: SingleChildScrollView(
-                          child: Text(
-                            text.isEmpty
-                                ? '${preview.name}没有开场白，你来写第一句。'
-                                : preview.displayText(text),
-                            key: const Key('book-conversation-opening'),
-                            style: MuseShellType.label
-                                .copyWith(color: palette.ink2, height: 1.7),
+                      GestureDetector(
+                        // Swipe left or right for the other openings.
+                        onHorizontalDragEnd: _saving || !preview.canSwitch
+                            ? null
+                            : (details) {
+                                final v = details.primaryVelocity ?? 0;
+                                if (v.abs() < 200) return;
+                                setState(
+                                    () => preview.switchBy(v < 0 ? 1 : -1));
+                              },
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 180),
+                          child: SingleChildScrollView(
+                            child: Text(
+                              text.isEmpty
+                                  ? '${preview.name}没有开场白，你来写第一句。'
+                                  : preview.displayText(text),
+                              key: const Key('book-conversation-opening'),
+                              style: MuseShellType.label
+                                  .copyWith(color: palette.ink2, height: 1.7),
+                            ),
                           ),
                         ),
                       ),

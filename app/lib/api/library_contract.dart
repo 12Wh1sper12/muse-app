@@ -1,3 +1,5 @@
+import '../core/multi_character.dart';
+
 final class WorkspaceDataChange {
   final bool shelf;
   final bool conversations;
@@ -68,6 +70,9 @@ class NovelMember {
   final String id, name;
   final String? avatar, revisionId, sourceCardId, sourceRevisionId;
 
+  /// 这份复制品自己的多角色结论（`extensions.muse`）；没写过时为 null。
+  final MultiCharacterMark? multiCharacter;
+
   const NovelMember({
     required this.id,
     required this.name,
@@ -75,9 +80,15 @@ class NovelMember {
     required this.revisionId,
     required this.sourceCardId,
     required this.sourceRevisionId,
+    this.multiCharacter,
   });
 
   bool get copiedFromLibrary => sourceCardId != null;
+
+  /// 在副本里坐主持席位：多角色卡且席位是主持。
+  bool get isHost =>
+      multiCharacter?.multiCharacter == true &&
+      multiCharacter?.seat == CardSeat.host;
 }
 
 class NovelChapterListItem {

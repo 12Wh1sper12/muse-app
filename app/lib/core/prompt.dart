@@ -249,6 +249,14 @@ String renderStoryString(Map<String, dynamic> card,
 
 // ─── 宏、示例对话与卡片附加提示 ──────────────────────────────────────────────
 
+/// The name {{char}} stands for: a V3 card's `nickname` when it has one,
+/// as in SillyTavern, else its name. Lists and labels keep the name.
+String macroCharName(Map<String, dynamic> card) {
+  final nickname = card['nickname'];
+  if (nickname is String && nickname.trim().isNotEmpty) return nickname.trim();
+  return card['name']?.toString() ?? '';
+}
+
 /// What the macros stand for in a prompt built for [card]'s character:
 /// {{char}} is that character, {{user}} the player, and the last-message
 /// macros read [history] as this character's prompt sees it.
@@ -266,7 +274,7 @@ MacroContext promptMacroContext(
   }
 
   return MacroContext(
-    char: text('name'),
+    char: macroCharName(card),
     user: player.promptName,
     persona: player.description.trim(),
     description: text('description'),

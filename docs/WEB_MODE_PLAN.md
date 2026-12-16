@@ -231,3 +231,77 @@ nonce；显示层上限只对显示层放宽；导入识别；聊天页用替身
 每步照常跑聚焦测试、全量测试、`flutter analyze`、边界检查；新增 `core/web/` 自动落在 core 的
 "零 Flutter 导入"门禁里。断网和渲染效果要在真机（至少一台 Android、一台 iPhone）上按第 2 节的
 测试页逐项核对，这一项本地和 CI 都做不了，需要用户配合。
+
+## 6. 酒馆的做法（核对公开源码）
+
+核对的版本：SillyTavern `82b64a4`、酒馆助手 JS-Slash-Runner `e57d834`、MVU（MagVarUpdate）`d8c59bf`。
+下文路径都相对各自仓库根目录。
+
+### 6.1 前端卡怎么渲染
+
+- 酒馆本体不跑网页：消息 HTML 过 DOMPurify，脚本去掉（`public/script.js` 的 `messageFormatting`，约 1967 行）。
+- 网页是酒馆助手渲染的：代码块文字里含 `html>`、`<head>` 或 `<body` 就算前端（`src/util/is_frontend.ts`），
+  把代码块换成 `<iframe srcdoc=…>`，或者用 Blob URL（`src/panel/render/Iframe.vue`）。
+- **没有隔离**：iframe 不带 `sandbox`，srcdoc 和酒馆同源；预置脚本直接把父窗口的 `_`、`TavernHelper`、
+  `SillyTavern`、`Mvu`、`toastr`、`YAML`、`z` 挂进来（`src/iframe/predefine.js`）。网页能做的事和酒馆页面本身一样。
+- **联网、走 CDN**：每个网页都先从 `testingcf.jsdelivr.net` 加载 Font Awesome、jQuery、jQuery UI（含主题和
+  touch-punch）、Vue 运行时、vue-router，Tailwind 用扩展自带的副本（`src/iframe/third_party_message.html`、
+  `src/panel/render/iframe.ts` 的 `createSrcContent`）。卡里再引什么 CDN 都能加载。
+- 开关：渲染器是全局的，默认开（`src/type/settings.ts` 约 61–70 行）；卡里的**后台脚本**按卡启用，导入时会问
+  "是否现在就启用"（`src/store/scripts.ts` 约 61–69 行，`i18n/en.json` 约 187 行）。
+
+### 6.2 网页在消息里怎么嵌
+
+- 原地替换代码块；`loading="lazy"`；靠 `adjust_iframe_height.js` 自动调高度。卡里写的 `min-height: …vh` 会被换成
+  "父窗口高度"的变量（`iframe.ts` 的 `replaceVhInContent`、`src/iframe/adjust_viewport.js`），所以 `100vh` 在
+  消息里等于整屏高。
+- 渲染深度：默认 0 = **所有楼层都渲染**，可设只渲染最近 N 层（`src/store/iframe_runtimes/message.ts` 的
+  `calcToRender`）。可选流式渲染（默认关，开时警告）。
+- **没有全屏**之类的方式；未渲染的前端代码块默认折叠成"显示前端代码块"按钮。
+
+### 6.3 变量和 MVU 存在哪、怎么回退
+
+- 酒馆本体的 `{{setvar}}` 存 `chat_metadata.variables`，整个聊天一份（`public/scripts/variables.js` 约 48–77 行），
+  **滑版本、重新生成都不回退**——和 Muse 现在一样。
+- 酒馆助手的"消息变量"按楼层、按版本存：`chat[i].variables[swipe_id]`（`src/function/variables.ts` 约 56–70 行）。
+  消息里的网页用 `getAllVariables` 时，合并的是**到它自己那一层为止**的消息变量（同文件约 103–120 行）。
+- MVU 的 `stat_data` 每层每个版本存一份**完整快照**（`src/variable_def.ts` 约 137 行）；新回复从"往前最近一层
+  有效快照"算起（`src/util.ts` 的 `getLastValidVariable`，`src/function/update/on_message_received.ts`）。
+  所以重新生成、滑版本天然回到正确的状态，不会重复计入。
+
+### 6.4 远程图片
+
+- 酒馆本体有"禁止外部媒体"（`forbid_external_media`，默认开，`public/scripts/power-user.js` 约 336 行），可以按
+  角色或群组单独允许或禁止，不区分主机（`external_media_allowed_overrides` / `…_forbidden_overrides`，
+  `public/scripts/chats.js` 的 `isExternalMediaAllowed`，约 854 行）。
+- 作用范围只有消息 HTML：DOMPurify 钩子去掉外链的 `img/audio/video/source/track/embed/object`
+  （`chats.js` 约 1976–2030 行），自定义样式里带 `://` 的声明也去掉（`decodeStyleTags`，约 553 行）。
+- **管不到酒馆助手的 iframe**；而且酒馆助手的"禁用不兼容选项"默认开，会把"禁止外部媒体"直接关掉
+  （`src/panel/optimize/disable_incompatible_option/index.ts` 约 30 行，`src/type/settings.ts` 约 51 行）。
+  装了酒馆助手的用户实际上是全放开。
+
+### 6.5 对四个推荐的影响
+
+1. **WebView 选型：推荐先挂起，等统计。** 酒馆助手的网页依赖联网和父窗口全局对象，Muse 要更严，这一点不变。
+   但有两点要改：
+   - 离线副本不能只"命中 CDN 地址才替换"，要**默认预置**酒馆助手那一套（jQuery、jQuery UI、Vue、vue-router、
+     Font Awesome、Tailwind，再加 lodash、toastr、YAML、zod 这些全局对象）。很多卡不写引用，直接用。
+   - 如果卡普遍用 `<script type="module">` 从 CDN `import`，内联就不够用，得拦截请求、从本地返回。
+     `webview_flutter` 拦不了请求（它自己占着 WebViewClient；iOS 的自定义协议要在建 WebView 前配好），
+     这时 `flutter_inappwebview` 的优势就出来了。所以选哪个，取决于统计里 ES module 引用占多少。
+2. **书页只给"全屏打开"：推荐不变，但要知道这是 Muse 自己的取舍。** 酒馆没有全屏，前端卡都是按"嵌在消息里、
+   `100vh` 等于整屏"设计的。游戏聊天页照样内嵌，也要像酒馆助手那样换掉 `vh`；全屏打开时 `vh` 本来就对，
+   书页用全屏反而最接近卡作者的预期。另外酒馆默认渲染所有楼层，Muse 只活两层更省，但旧楼层会显示回退，
+   这一点要在界面上说清楚。
+3. **状态随楼层放在第二步做：推荐不变，做法改。** 方案原来写的是"操作记进 `provenance`、改动后按有效历史重放"。
+   MVU 的做法更简单：**每层每个版本存一份完整快照**，回退就是取最近一层有效快照，不用重放。建议改成这样：
+   回合提交时把提交后的 `actor_state` 快照存进这条消息版本的 `provenance`，滑版本、重新生成、删消息后把
+   `actor_state` 设成最新有效消息的快照。网页读"这一层"就读这一层的快照，和酒馆助手的语义一致。
+   代价是每条消息多存一份状态（酒馆也是这样）；风险从"重放逻辑"变成"快照和列保持一致"，更容易测。
+   `{{setvar}}` 在酒馆本体里不回退，Muse 一起回退算是做得更好，不算偏离。
+4. **远程图片默认占位、按卡允许：推荐基本不变，粒度改一下。**
+   - 和酒馆本体一致：全局默认禁止、按卡单独允许。
+   - 酒馆按卡允许是不分主机的。建议也改成按卡一个开关，不再要求列主机，更简单，也和酒馆一致。
+   - 仍由 Muse 代取，而且**只代取组装时 HTML 里写死的地址**。网页运行时用脚本拼出来的图片地址不代取，
+     免得网页把状态拼进地址带出去。代价是"按状态换立绘"这类动态图片不显示，要在统计里看占比。
+   - 实际体验会比装了酒馆助手的酒馆严（那边是全放开），所以允许开关要做成一键、就在占位图旁边。

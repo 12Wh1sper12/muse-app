@@ -306,9 +306,10 @@ nonce；显示层上限只对显示层放宽；导入识别；聊天页用替身
      免得网页把状态拼进地址带出去。代价是"按状态换立绘"这类动态图片不显示，要在统计里看占比。
    - 实际体验会比装了酒馆助手的酒馆严（那边是全放开），所以允许开关要做成一键、就在占位图旁边。
 
-## 7. 把酒馆助手内置进 Muse：复用和许可证
+## 7. 按酒馆助手的功能做 Muse 自己的实现：接口兼容和许可证
 
-结论先说：**酒馆助手的代码一行都不能搬进 Muse**，只能照着它对外的接口自己写一个兼容层。
+用户的意思是照酒馆助手的功能，按 Muse 的架构做本地化实现，不直接拿它的代码。这和许可证的要求一致：
+**酒馆助手的代码不进 Muse**，只照着卡会调用的接口自己写一个兼容层。
 MVU 是 MIT 许可，可以借，但它的打包文件不适合直接放进网页框。下面不是法律意见；要发布到应用商店，
 最好向作者确认，或者请专业人士看一眼。
 
@@ -341,7 +342,7 @@ MVU 是 MIT 许可，可以借，但它的打包文件不适合直接放进网�
 
 | 部分 | 能否复用 | 做法 |
 | --- | --- | --- |
-| 预加载的第三方库：jQuery、jQuery UI、touch-punch、Vue、vue-router、Font Awesome、Tailwind，以及挂到网页里的 lodash、toastr、YAML、showdown、zod、EJS | **能**，它们本身是 MIT / ISC / Apache / OFL / CC BY 等宽松许可 | 从各自上游取原版，不从酒馆助手仓库拿（比如它的 `lib/tailwindcss.min.js` 要换成 Tailwind 官方文件），在 `assets/web_libs/` 里附各自的许可文本。 |
+| 预加载的第三方库：jQuery、jQuery UI、touch-punch、Vue、vue-router、Font Awesome、Tailwind，以及挂到网页里的 lodash、toastr、YAML、showdown、zod、EJS | **能**，它们本身是 MIT / ISC / Apache / OFL / CC BY 等宽松许可 | 从各自上游取原版，不从酒馆助手仓库拿（比如它的 `lib/tailwindcss.min.js` 要换成 Tailwind 官方文件），在 `assets/web_libs/` 里附各自的许可文本，并在应用的“开源许可”页列出。要注意的只有三处：Font Awesome Free 的图标是 CC BY 4.0，要署名；touch-punch 是 MIT/GPL 双许可，选 MIT；EJS 是 Apache-2.0，要带 NOTICE（如果有）。 |
 | 网页端脚本（挂全局对象、调高度、换 `vh`、清理事件） | **不能复制** | 自己写，约 300–500 行 JS，作为 Muse 的桥脚本。 |
 | `TavernHelper`、`SillyTavern`、`Mvu`、`EjsTemplate` 这些全局对象 | 函数名照着兼容，**实现自己写** | 在酒馆助手里它们直接调用父窗口；Muse 里一律变成发给桥的消息，由 Dart 处理。 |
 | MVU 的打包文件 | 许可证允许，但**不建议放进网页** | 它会在网页里自己调用额外的模型（带 API 密钥和网络请求），在断网的网页框里跑不起来，也违反"拿不到密钥"。Muse 已经用 Dart 解析了 MVU 命令；网页只需要一个自己写的小 `Mvu` 对象（`getMvuData`、`replaceMvuData`、`setMvuVariable`、事件），背后走桥。需要的话可以参考 MVU 的代码（MIT，保留声明）。 |

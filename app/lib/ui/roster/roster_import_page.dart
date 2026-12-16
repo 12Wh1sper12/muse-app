@@ -359,6 +359,25 @@ class _PreviewBody extends StatelessWidget {
             scripts: view.regexScripts,
           ),
         ],
+        if (view.usesStoryVariables || view.usesGlobalVariables) ...[
+          rule,
+          Text('变量',
+              style: MuseShellType.title.copyWith(color: palette.ink)),
+          const SizedBox(height: 4),
+          Text(
+            [
+              if (view.usesStoryVariables)
+                '卡里用到了变量（{{getvar}}、{{setvar}} 或 MVU）。每条故事线各存一份，'
+                    '幕后的"故事变量"里能看到。',
+              if (view.usesGlobalVariables)
+                '卡里用到了全局变量（{{getglobalvar}} 等），Muse 不支持跨对话共享的变量，'
+                    '这些宏会原样留在文字里。',
+            ].join('\n'),
+            key: const Key('roster-import-variables'),
+            style: MuseShellType.label.copyWith(
+                color: view.usesGlobalVariables ? palette.danger : palette.ink2),
+          ),
+        ],
         if (hasLore) ...[
           rule,
           Text('内嵌世界书',

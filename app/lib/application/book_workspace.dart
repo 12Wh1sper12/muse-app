@@ -128,6 +128,7 @@ class BookWorkspaceController extends ObservableState {
     required String name,
     required GameChatOpening opening,
     List<GameChatOpening> openingVersions = const [],
+    Map<String, Object?> initialVariables = const {},
     String? openingCardId,
     Map<String, String?>? managedBookSelections,
   }) =>
@@ -140,6 +141,7 @@ class BookWorkspaceController extends ObservableState {
           speakerStrategy: 'manual',
           opening: opening,
           openingVersions: openingVersions,
+          initialVariables: initialVariables,
           openingCardId: openingCardId,
           managedBookSelections: managedBookSelections,
         );

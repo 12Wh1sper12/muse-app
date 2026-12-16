@@ -129,6 +129,12 @@ class GameCardImportView {
   /// 卡里带的正则脚本；导入后默认按卡里的开关生效。
   final List<CardRegexScript> regexScripts;
 
+  /// 卡里用到酒馆变量或 MVU（存进每条故事线的状态）。
+  final bool usesStoryVariables;
+
+  /// 卡里用到酒馆的全局变量（跨对话共享），Muse 不支持。
+  final bool usesGlobalVariables;
+
   const GameCardImportView({
     required this.preview,
     required this.name,
@@ -142,6 +148,8 @@ class GameCardImportView {
     this.multiCharacter = const MultiCharacterDetection(evidence: []),
     this.existingMark,
     this.regexScripts = const [],
+    this.usesStoryVariables = false,
+    this.usesGlobalVariables = false,
   });
 
   bool get hasDuplicates => duplicates.isNotEmpty;
@@ -252,6 +260,7 @@ extension ApiGame on ApiClient {
         savedOnly.add(entry.key);
       }
     }
+    final variables = cardVariableUse(card);
     final duplicates = <GameArchiveRef>[];
     for (final archiveId in preview.duplicateArchiveIds) {
       final ref = await _archiveCardRef(archiveId, novelId: novelId);
@@ -270,6 +279,8 @@ extension ApiGame on ApiClient {
       multiCharacter: detectMultiCharacter(card),
       existingMark: readMultiCharacterMark(card),
       regexScripts: describeCardRegexScripts(card),
+      usesStoryVariables: variables.story,
+      usesGlobalVariables: variables.global,
     );
   }
 

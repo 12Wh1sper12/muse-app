@@ -260,10 +260,13 @@ String macroCharName(Map<String, dynamic> card) {
 /// What the macros stand for in a prompt built for [card]'s character:
 /// {{char}} is that character, {{user}} the player, and the last-message
 /// macros read [history] as this character's prompt sees it.
+///
+/// [variables]: the story line's variables for `{{getvar}}` / `{{setvar}}`.
 MacroContext promptMacroContext(
   Map<String, dynamic> card,
   PlayerPersona player, [
   Iterable<Map<String, Object?>> history = const [],
+  MacroVariables? variables,
 ]) {
   String text(String key) => card[key]?.toString() ?? '';
   String last(bool Function(Object? role) wanted) {
@@ -284,6 +287,7 @@ MacroContext promptMacroContext(
     lastMessage: last((_) => true),
     lastUserMessage: last((role) => role == 'user'),
     lastCharMessage: last((role) => role == 'assistant'),
+    variables: variables,
   );
 }
 
@@ -366,7 +370,8 @@ class AuthorsNote {
 /// 5. 插入 in_chat 片段（Author's Note、全局附加指令、角色注释、世界书）到历史指定深度
 /// 6. 追加卡片的后置指令
 ///
-/// 卡片、世界书、作者注里的宏按 [player] 与本角色展开。
+/// 卡片、世界书、作者注里的宏按 [player] 与本角色展开；[variables] 给变量宏
+/// 读写（写入记下来，回合提交时落库）。
 List<Map<String, dynamic>> buildMessages(
   Map<String, dynamic> card,
   List<Map<String, dynamic>> worldbookEntries,
@@ -384,13 +389,14 @@ List<Map<String, dynamic>> buildMessages(
   String persona = '',
   PlayerPersona player = const PlayerPersona(),
   GlobalInstruction instruction = const GlobalInstruction(),
+  MacroVariables? variables,
   ContextTruncate? truncate,
 }) {
   maxContextTokens ??= 8192; // settings.chat.max_context_tokens
 
   // 1) Story string（M2-B7 S4：角色 prompt 宏先展开，防宏残留进 LLM）
   // {{char}} / {{user}} 等按本角色与玩家设定展开。
-  final macros = promptMacroContext(card, player, history);
+  final macros = promptMacroContext(card, player, history, variables);
   String expand(String text) => expandMacros(text, context: macros);
   final charName = (card['name'] ?? '') as String;
   final story =

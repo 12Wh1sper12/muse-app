@@ -455,7 +455,8 @@ extension ApiNovels on ApiClient {
   /// 新界面新建对话（一条故事线）的唯一入口，副本和书都走这里；开场可选
   /// 卡片开场白、备选开场白或自定义文本（AI 生成的开场也以自定义文本落库）。
   /// [openingVersions] 是预览里可选的全部开场：[opening] 在其中时，它们一起
-  /// 存成第一条消息的版本，聊天里可以左右滑着换。
+  /// 存成第一条消息的版本，聊天里可以左右滑着换。[initialVariables] 是开场里
+  /// `{{setvar}}` 写下的故事变量，随故事线一起存进角色状态。
   /// createSession / createGroupSession / createGroupFromSingle / startGameChat
   /// 只服务旧页面，随旧页面一起退场。
   Future<
@@ -469,6 +470,7 @@ extension ApiNovels on ApiClient {
     String name = '',
     GameChatOpening opening = GameChatOpening.none,
     List<GameChatOpening> openingVersions = const [],
+    Map<String, Object?> initialVariables = const {},
     String? openingCardId,
     Map<String, String?>? managedBookSelections,
     String? speakerStrategy,
@@ -527,6 +529,20 @@ extension ApiNovels on ApiClient {
               name: name,
               finish: (sid) => withEffectiveHistoryMutation(
                   _db, sid, defaultStoryLineId, () async {
+                if (initialVariables.isNotEmpty) {
+                  await writeActorState(
+                      _db,
+                      sid,
+                      applyStoryOps(null, [
+                        for (final e in initialVariables.entries)
+                          ActorStateOp(
+                              op: ActorStateOpType.set,
+                              actorId: storyVariablesActorId,
+                              fieldId: e.key,
+                              value: e.value,
+                              sourceKind: 'story_variable'),
+                      ]));
+                }
                 if (opening.kind == GameOpeningKind.none ||
                     opening.text.trim().isEmpty) {
                   return;

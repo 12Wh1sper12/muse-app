@@ -35,6 +35,11 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
+  # 网页模式的离线库副本（app/tool/web_libs/build.mjs 生成，许可文本在 licenses/）。
+  assets:
+    - assets/web_libs/
+    - assets/web_libs/licenses/
+
   # NarrativeText 内置字体（SIL OFL 1.1，可随包分发；许可文本在 assets/fonts/OFL-*.txt）。
   # P0-b：Debug 验证页与 Golden 基线使用，保证跨机渲染一致。
   fonts:

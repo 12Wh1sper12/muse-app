@@ -79,11 +79,13 @@ class WebEntryPage {
         rewriteServedHtml(source, origin: origin, hosts: hosts.toSet());
     final libraries = StringBuffer();
     for (final library in manifest.preloads) {
+      if (library.type == WebLibraryType.asset) continue;
       final url = _attr(origin.libraryUrl(library.file));
       libraries.writeln(switch (library.type) {
         WebLibraryType.style => '<link rel="stylesheet" href="$url">',
         WebLibraryType.module => '<script type="module" src="$url"></script>',
         WebLibraryType.script => '<script src="$url"></script>',
+        WebLibraryType.asset => '',
       });
     }
     return '''<!DOCTYPE html>

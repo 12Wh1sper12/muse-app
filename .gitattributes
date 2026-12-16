@@ -11,3 +11,4 @@ app/assets/fonts/** binary
 *.webp binary
 *.otf binary
 *.ttf binary
+app/assets/web_libs/** linguist-vendored linguist-generated

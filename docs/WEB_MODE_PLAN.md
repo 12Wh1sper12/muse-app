@@ -410,7 +410,7 @@ MVU 打包文件本身调用最多的也正是第一类：`eventEmit`、`getVari
 
 | 现象 | 作品数 | 说明 |
 | --- | --- | --- |
-| 卡里只有一行加载器，界面运行时从 jsDelivr 拉 | ≥ 7 / 12（有成品卡的） | 正则把标记换成 `<body><script>$('body').load('https://testingcf.jsdelivr.net/gh/作者/仓库@版本/dist/…/index.html')</script></body>`。卡里**根本没有界面代码**。只有前端源码的 8 部，按 README 也是这样加载的，没计入。 |
+| 卡里只有一行加载器，界面运行时从 jsDelivr 拉 | 有成品卡的 12 部里 6 部，只有源码的 8 部里能看出来的又有 1 部 | 正则把标记换成 `<body><script>$('body').load('https://testingcf.jsdelivr.net/gh/作者/仓库@版本/dist/…/index.html')</script></body>`。卡里**根本没有界面代码**。只有源码的几部，README 里也说是经 jsDelivr 加载的，因为看不到成品卡，没计入。 |
 | 网页里用 ES module 从网址 `import` | 12 / 20 | 拉下来的页面是 `<script type="module">import … from 'https://testingcf.jsdelivr.net/npm/pinia/+esm'`。最常见的：pinia、async-wait-until、klona、zod、json5、compare-versions、jsonrepair、gsap、marked、dexie。 |
 | 卡的后台脚本从 CDN 加载 MVU 本体 | 10 / 20 | `import 'https://testingcf.jsdelivr.net/gh/MagicalAstrogy/MagVarUpdate/artifact/bundle.js'`，有的用 `@beta`。 |
 | 用 zod 定义变量结构（`registerMvuSchema`） | 9 / 20 | 从 `StageDog/tavern_resource` 拉 `mvu_zod.js`，定义变量的类型、默认值和取值范围。 |
@@ -455,7 +455,7 @@ Tailwind 3、YAML 3（单位：部，共 20 部）；另有 8 部的世界书或
 
 原推荐（`webview_flutter` + 内联）在第 6.5 节就打了问号，统计坐实了：
 
-- **内联不够用**：7 部以上的界面是脚本运行时 `$('body').load(网址)` 拉的，12 部用 ES module 从网址 import，
+- **内联不够用**：至少 7 部的界面是脚本运行时 `$('body').load(网址)` 拉的，12 部用 ES module 从网址 import，
   组装 HTML 时根本看不到这些地址。
 - **要能拦截请求**：网页框照样不直接联网，而是把网页发出的请求交给 Muse：Muse 在 Dart 里按卡的允许名单去取、
   按内容哈希缓存，再交回网页。Android 能直接拦截 https 请求；iOS 的 WKWebView 不让拦 https，只能用自定义协议：
@@ -469,7 +469,7 @@ Tailwind 3、YAML 3（单位：部，共 20 部）；另有 8 部的世界书或
 ### 8.5 对已定事项和方案的影响
 
 1. **远程图片（已定第 4 条）需要重新定。** 原定"只代取 HTML 里写死的地址"，但代码里拼地址的有 11 部，
-   比写死的 7 部还多；而且 7 部以上的界面代码本身就是从作者仓库现拉的，对卡作者来说这道限制已经挡不住什么。
+   比写死的 7 部还多；而且至少 7 部的界面代码本身就是从作者仓库现拉的，对卡作者来说这道限制已经挡不住什么。
    建议改成：**按卡一个"允许联网资源"开关**（图片、界面代码、库一起管），Muse 代取，但只取这张卡里出现过的主机
    （自动从卡里提出来，打开开关时列给用户看），只允许 GET，按哈希缓存。真正挡住泄露的是桥：拿不到密钥、
    私密卡和真相，生成要限速。这条和你已定的不一样，需要你再拍板。
@@ -479,7 +479,7 @@ Tailwind 3、YAML 3（单位：部，共 20 部）；另有 8 部的世界书或
 4. **MVU 本体不在网页里跑**：识别"从 CDN 加载 MVU"的脚本，换成 Muse 自己的 `Mvu` 对象（背后是 Dart 里已有的
    MVU 解析）。zod 变量结构（9 部）第一批先不支持，变量照常读写，只是没有类型校验和取值范围；以后可以在脚本
    网页里截下 `registerMvuSchema` 拿到结构再用。
-5. **卡的后台脚本比预想的普遍**：有成品卡的 12 部里，几乎每部都带。第二步只需要识别并跳过 MVU 和变量结构脚本；
+5. **卡的后台脚本比预想的普遍**：有成品卡的 12 部全都带。第二步只需要识别并跳过 MVU 和变量结构脚本；
    其余后台脚本（如本格修仙的"世界推进"）放到第三步，用隐藏网页框跑。
 6. **工作量**：第一步要把"请求拦截、Muse 代取、缓存、自定义协议的源"做进去，比原估多约 1k–1.5k 行，变成
    约 3.5k–5k 行。第二、三步不变。

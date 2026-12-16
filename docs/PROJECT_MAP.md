@@ -49,7 +49,8 @@ Flutter UI（app/lib/ui/）
 - `ChatHost`（`app/lib/ui/chat/chat_host.dart`）持有并负责释放 `ChatWorkspace`，统一处理前后台与路由生命周期、草稿呈现、反馈提示、当前模型、场景摘要、阅读偏好、跟随到底部，以及所有聊天面板和对话框。
 - 旧 `ChatPage` 与新的写作 / 游戏聊天壳只负责布局：经 `builder` 拿到 `ChatHostState` 接线，不各自复制这些逻辑；消息列表必须经 `instrumentReader` 包一层，跟随到底部才能工作。
 - 写作模式的对话页 `BookChatPage`（`ui/book/book_chat_page.dart`）就是这样的聊天壳：书配色，阅读区用 `ChatReadingView(look: ChatReadingLook.book)`（开头是书名、对话名和"角色与你 · 第N回合"，玩家的话是一行行"› …"），菜单里有收进章节、阅读外观、作者注、对话设置和玩家设定。旧聊天组件靠 `museReadingPalette` 拿到同一套颜色。`LibraryNavigation.openChat(page: …)` 决定打开哪种聊天页。
-- 滑动换版本用 `ChatVersionSwipe`（`ui/chat/chat_version_swipe.dart`），列表项按回复的 group id 加 key。
+- 滑动换版本用 `ChatVersionSwipe`（`ui/chat/chat_version_swipe.dart`），列表项按回复的 group id 加 key。新建故事线 / 对话时预览里的各个开场存成第一条消息的版本，同样能滑。
+- 游戏聊天页 `GameChatPage`（`ui/game/game_chat_page.dart`）同样套 `museReadingPalette`（游戏配色），阅读区用 `pagePalette: true` 按页面配色画正文。
 - 视觉方向：新聊天壳的界面与交互参考 SillyTavern（酒馆）和 Denova。配色按服务的模式命名（书配色、游戏配色），不用带画面或意象的代号，以免设计往代号的联想上偏。
 
 ## 数据与协议不变量
@@ -63,8 +64,10 @@ Flutter UI（app/lib/ui/）
   - 玩家设定紧跟角色设定；
   - 示例对话去掉 `<START>` 分隔；
   - 角色注释（`extensions.depth_prompt`）按深度和身份插进聊天记录；
-  - 后置指令放在聊天记录之后。
+  - 后置指令放在聊天记录之后；
+  - 全局附加指令（和玩家设定同一条偏好）每轮按深度插进聊天记录。
   - 卡片、世界书、作者注和玩家输入里的 `{{char}}`、`{{user}}` 等宏，按本轮发言角色和玩家设定展开（`core/macro.dart`）。
+  - 变量宏（`{{getvar}}`、`{{setvar}}` 等）读写本故事线 `actor_state` 里保留的演员 `story_vars`；写入和回复里的 MVU 更新命令在回复存下时和模型的状态更新一起落库（`core/state/story_variables.dart`），只有一套状态。
 - **正则脚本**（`core/regex.dart`，与酒馆一致）：卡里的脚本在 `extensions.regex_scripts`（平铺旧卡在顶层 `regex_scripts`），导入后默认生效，角色详情里可逐条关掉（改脚本自己的 `disabled`，存为新修订）。按开关分三层：
   - 都不勾：改写保存的原文。玩家消息在 `handleUser` 保存前改，AI 回复在 `runCharacterTurn` 保存前改，开场在 `GreetingPreview` 里改；
   - `promptOnly`：只改发给模型的历史，按离最新一条的距离过滤 `minDepth` / `maxDepth`；

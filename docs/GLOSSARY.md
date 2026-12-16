@@ -21,7 +21,7 @@
 | 收进章节 | `collectIntoChapter`（`application/chapter_collect.dart`） | 写进 `manuscript_chapters`（新章或接在已有章节末尾） | 把书里一段对话整理成正文；原对话不变 |
 | 作品里的角色 | `NovelMember`，private card | `character_cards.novel_id = 作品 id`；来源记在 `writing_card_sources` | 加入作品时按角色库当前修订**复制**一份，之后两边各改各的 |
 | 故事线（副本里）/ 对话（书里） | session：`Conversation`、`GameSessionSummary` | `conversations`，`novel_id = 作品 id` | 一条故事线就是一个独立对话，消息、记忆、隔离状态都按会话分开 |
-| 开场 | `GameChatOpening`（`none` / `firstMes` / `alternate` / `custom`） | 会话第一条 assistant 消息，`provenance.kind = 'game_opening'` | 卡片开场白、备选开场白或自定义文本；AI 生成的开场也按自定义文本落库 |
+| 开场 | `GameChatOpening`（`none` / `firstMes` / `alternate` / `custom`） | 会话第一条 assistant 消息，`provenance.kind = 'game_opening'` | 卡片开场白、备选开场白或自定义文本；AI 生成的开场也按自定义文本落库。预览里有几个开场时，它们存成第一条消息的同一组版本（`groupId`，选中预览里那条），聊天里只要开场还是最新一条就能左右滑着换；用自定义开场时只存那一条 |
 | （内部）story line | `storyLineId`，`defaultStoryLineId = 'main'` | `conversations.story_lines` | 会话内部分线机制。新界面只用 `main`，不向用户展示，和产品里的“故事线”不是一回事 |
 | （遗留）剧本包 | scenario package | `scenarios`，`data.version == 1` | 只剩 `saveScenario` 写入，新界面不使用 |
 | 多角色卡 | `MultiCharacterMark`（`core/multi_character.dart`） | 卡片 JSON 的 `extensions.muse.multi_character`（bool）与 `seat` | 一张卡里写了好几个角色（世界卡、旁白卡、群像卡）。导入时按规则初筛并预选，用户可改；拆分留给导演（阶段 6） |
@@ -35,6 +35,9 @@
 | 仅群聊开场白 | `GreetingPreview.load(group: true)` | 卡 JSON 的 `group_only_greetings`（V3） | 只在多人的故事线 / 对话里作为备选开场出现，排在普通开场白之后，按自定义开场保存 |
 | 只对指定角色生效 | `worldbookEntryAppliesTo` / `worldbookEntriesFor`（`core/worldbook.dart`） | 世界书条目的 `characterFilter`（卡内世界书为 `extensions.character_filter`） | 酒馆的角色过滤：按卡名、昵称、标签匹配，可设为排除。会话书命中按每个发言角色再筛一次 |
 | 玩家设定 | `PlayerPersona`（`core/persona.dart`） | 本机偏好 `pref_player_persona`（不进数据库和备份） | 酒馆的 persona：`{{user}}` 的名字和发给模型的自我介绍。没起名时提示词里叫"玩家"，开场白里叫"你"。在设置、书页和书里的对话页菜单里都能改（`ui/settings/player_persona_page.dart`） |
+| 附加指令 | `GlobalInstruction`（`core/persona.dart`）；提示词里的 `global_instruction` 片段 | 和玩家设定同一条偏好记录（`pref_player_persona` 的 `global_instruction` 字段） | 酒馆的全局作者注：每一轮按设定的深度插进聊天记录，所有书和副本共用。和玩家设定在同一页编辑、同一次读取；用 Claude 模型时按用户身份就地发送 |
+| 玩法 | `GameRules`、`GameRulesController`（`application/game_rules.dart`）；`GameRulesPage`（`ui/game/`） | 副本的 `scenarios.data.gameEngineConfig` | 副本级的导演、独立导演、角色状态、回合选项、检定、内心独白开关。故事线默认跟着副本走；在故事线里单独改过的项（`config_overrides`）以故事线为准 |
+| 故事变量 | `StoryVariables`（`core/state/story_variables.dart`） | `conversations.actor_state` 里保留的演员 `story_vars` 的 `state` | 酒馆变量（`{{getvar}}`、`{{setvar}}`、`addvar`、`incvar`、`decvar`）和不属于任何角色的 MVU 值。写宏和 MVU 更新命令（`_.set(...)` 等）在回复存下时和模型的状态更新一起落库；MVU 路径第一段是角色名时落到那个角色。幕后显示为"故事变量"。全局变量不支持 |
 
 写作模式不设旁白角色。
 
@@ -66,12 +69,13 @@
 | 新建空的副本或书 | `createNovel(name:, description:, kind:)` |
 | 导入角色卡并打多角色标记 | `CardImportOperation.preview` → `GameCardImportView.multiCharacter`（规则初筛的依据）与 `suggestedMark`（文件自带的标记优先，否则按初筛预选主持）→ `confirm(mark:)` |
 | 改角色库卡片的多角色标记 | `setCardMultiCharacterMark(cardId, mark)`：存成新修订，已复制进作品的角色不受影响 |
-| 读写玩家设定 | `playerPersona()` / `savePlayerPersona(persona)`：保存时去掉首尾空白，名字最多 40 字、自我介绍最多 4000 字，全空即清除 |
+| 读写玩家设定 | `playerPersona()` / `savePlayerPersona(persona)`：保存时去掉首尾空白，名字最多 40 字、自我介绍最多 4000 字，全空即清除；`promptPreferences()` / `savePromptPreferences(…)` 连同附加指令（最多 4000 字，深度 0–100）一起读写 |
+| 副本的玩法 | `getNovelGameEngineConfig(novelId)` / `updateNovelGameEngineConfig(novelId, patch)`（顶层键整键替换）；`GameRulesController` 包了一层，保存时保留导演的事件和事件包 |
 | 新建副本或书并加入角色 | `createNovelFromLibrary(kind:, name:, sourceCardIds:)`：一个事务完成，任何一张卡不可用都整体回滚 |
 | 作品里的角色 | `listNovelMembers(novelId)`：带复制品自己的多角色标记（`multiCharacter`、`isHost`） |
 | 幕后的读写 | `getAuthorDeskContext(sid)` + `getGameEngineConfig(sid)` 读；`saveAuthorNotes`（导演指令）、`updateDirector(sid, {'enabled': …})`（导演开关）写 |
 | 副本页的状态和操作 | `GameWorkspaceController`（`application/game_workspace.dart`）：加角色（`addFromLibrary`）、换席位（`setSeat`）、新故事线（`createStoryLine`） |
 | 作品下的故事线 / 对话 | `listNovelConversations(novelId)`：带最后一条消息摘要 |
-| 新建故事线 / 对话 | `createSessionFromNovel(novelId, memberIds:, opening:, openingCardId:, name:)`：不传 `memberIds` 时用作品里的全部角色；一人为单聊，多人为群聊 |
+| 新建故事线 / 对话 | `createSessionFromNovel(novelId, memberIds:, opening:, openingVersions:, initialVariables:, openingCardId:, name:)`：不传 `memberIds` 时用作品里的全部角色；一人为单聊，多人为群聊。`openingVersions` 是预览里的全部开场（存成第一条消息的版本），`initialVariables` 是所选开场里 `{{setvar}}` 写下的故事变量 |
 
 `createSession`、`createGroupSession`、`createGroupFromSingle`、`startGameChat` 只服务旧页面，随旧页面一起删除。

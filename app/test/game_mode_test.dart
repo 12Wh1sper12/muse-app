@@ -553,14 +553,36 @@ void main() {
       for (final key in const ['msg-regenerate', 'msg-continue']) {
         expect(find.byKey(Key(key)), findsNothing);
       }
-      await tap(t, find.byKey(const Key('game-chat-write-menu')));
-      for (final key in const ['msg-regenerate', 'msg-continue']) {
-        expect(find.byKey(Key(key)), findsOneWidget);
-      }
+      // The ☰ menu follows SillyTavern's options menu, top to bottom.
+      await tap(t, find.byKey(const Key('game-chat-options')));
+      final rows = [
+        'game-chat-close',
+        'game-chat-options-notes',
+        'game-chat-options-story-lines',
+        'msg-regenerate',
+        'msg-continue',
+      ];
+      final tops = [
+        for (final key in rows) t.getTopLeft(find.byKey(Key(key))).dy,
+      ];
+      expect([...tops]..sort(), tops);
+      // 管理故事线 opens the story lines.
+      await tap(t, find.byKey(const Key('game-chat-options-story-lines')));
+      final create = find.byKey(const Key('story-line-create'));
+      expect(create, findsOneWidget);
+      Navigator.of(t.element(create)).pop();
+      await settle(t);
+      expect(create, findsNothing);
+      // The reply's byline has a pencil beside its "…"; the "…" keeps
+      // 复制 and 删除, as SillyTavern's does.
+      final pencil = find.byTooltip('编辑消息');
+      expect(pencil, findsWidgets);
+      await tap(t, find.byTooltip('消息操作').last);
+      expect(find.text('复制'), findsOneWidget);
+      expect(find.text('删除消息'), findsOneWidget);
+      expect(find.text('编辑消息'), findsNothing);
       await t.tapAt(const Offset(10, 10));
       await settle(t);
-      // The reply's byline has a pencil beside its "…".
-      expect(find.byTooltip('编辑消息'), findsWidgets);
 
       // 幕后: the secret is shown to the player, directives are saved.
       await tap(t, find.byKey(const Key('game-chat-backstage')));

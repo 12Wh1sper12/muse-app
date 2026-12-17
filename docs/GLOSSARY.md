@@ -59,7 +59,7 @@
 | 书配色 | `MuseShellPalette.book` | 写作模式的聊天壳与写作栏 |
 | 游戏配色 | `MuseShellPalette.game` | 游戏模式的副本页与游戏栏 |
 | 游戏聊天配色 | `MuseShellPalette.gameChat` | 游戏聊天页（暖墨底、琥珀色对白），其它页面还没跟着换 |
-| 头像栏排版 | `ChatReadingLook.portrait`（`ui/chat/chat_reading_view.dart`） | 游戏聊天页照酒馆的排法：没有气泡和竖线，左边一栏竖长小头像，名字和正文对齐在旁边一栏；旁白斜体灰、对白琥珀色加粗；照酒馆把操作收起来：重写/继续写在输入栏左边的 ☰ 菜单，最后一条回复右侧 ‹ › 切版本（也能左右滑，`ChatVersionSwipe`），每条消息右上角铅笔和“…”；输入栏是一整条扁平底（`ChatComposer.flat`） |
+| 头像栏排版 | `ChatReadingLook.portrait`（`ui/chat/chat_reading_view.dart`） | 游戏聊天页照酒馆的排法：没有气泡和竖线，左边一栏竖长小头像，名字和正文对齐在旁边一栏；旁白斜体灰、对白琥珀色加粗；照酒馆把操作收起来：输入栏左边的 ☰ 菜单按酒馆的分组和顺序放关闭聊天、作者注、管理故事线、重写/继续写，最后一条回复右侧 ‹ › 切版本（也能左右滑，`ChatVersionSwipe`），每条消息右上角铅笔（编辑）和“…”（复制、删除）；输入栏是一整条扁平底（`ChatComposer.flat`） |
 | 网页块收起 | `WebRuntime.fold`、`web_block_view.dart` 里的收起条 | 没在运行的网页块只显示一条「网页界面 · 源码 · 展开」；玩家点「收起」的网页不再自动运行，点「展开」才重开 |
 | 角色库配色 | `MuseShellPalette.library` | 角色栏、角色详情与导入页 |
 

@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../api.dart';
@@ -197,10 +196,12 @@ class GameChatPage extends StatelessWidget {
                 composer: composer,
                 factor: host.factor,
                 flat: true,
-                leading: _WriteMenu(
-                    workspace: w,
-                    modelRoute: host.activeModelRoute,
-                    onConfigure: () => host.configure(w, false)),
+                leading: _OptionsMenu(
+                  workspace: w,
+                  onClose: host.leave,
+                  onAuthorNotes: () => host.authorNotes(w),
+                  onStoryLines: () => host.storyLines(expected: w),
+                ),
                 activeModelRouteListenable: host.activeModelRoute,
                 onCast: host.cast,
                 onTools: host.tools,
@@ -390,17 +391,18 @@ class GameChatPage extends StatelessWidget {
   }
 }
 
-/// The composer's ☰ menu, as in SillyTavern: 重写 and 继续写 (or 续写) for
-/// the latest reply, and the story line's model.
-class _WriteMenu extends StatelessWidget {
+/// The composer's ☰ menu, grouped and ordered as SillyTavern's options
+/// menu, with what Muse has: 关闭聊天; 作者注; 管理故事线 (its chat files);
+/// and, nearest the button, 重写 and 继续写 (or 续写) for the latest reply.
+class _OptionsMenu extends StatelessWidget {
   final ChatWorkspace workspace;
-  final ValueListenable<ChatActiveModelRoute> modelRoute;
-  final VoidCallback onConfigure;
+  final VoidCallback onClose, onAuthorNotes, onStoryLines;
 
-  const _WriteMenu({
+  const _OptionsMenu({
     required this.workspace,
-    required this.modelRoute,
-    required this.onConfigure,
+    required this.onClose,
+    required this.onAuthorNotes,
+    required this.onStoryLines,
   });
 
   /// The latest reply, while nothing is being prepared or written.
@@ -424,8 +426,8 @@ class _WriteMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = MusePaletteTheme.of(context);
     return PopupMenuButton<String>(
-      key: const Key('game-chat-write-menu'),
-      tooltip: '重写与继续',
+      key: const Key('game-chat-options'),
+      tooltip: '选项',
       icon: Icon(Icons.menu, size: 22, color: palette.ink3),
       position: PopupMenuPosition.over,
       constraints: const BoxConstraints(minWidth: 180),
@@ -438,8 +440,15 @@ class _WriteMenu extends StatelessWidget {
         visualDensity: VisualDensity.standard,
       ),
       onSelected: (value) {
+        switch (value) {
+          case 'close':
+            return onClose();
+          case 'notes':
+            return onAuthorNotes();
+          case 'story-lines':
+            return onStoryLines();
+        }
         final chat = workspace.chat, message = _target(workspace);
-        if (value == 'model') return onConfigure();
         if (chat == null || message == null) return;
         switch (value) {
           case 'regenerate':
@@ -453,6 +462,7 @@ class _WriteMenu extends StatelessWidget {
       itemBuilder: (_) {
         final message = _target(workspace);
         final state = workspace.chat?.state;
+        final live = state != null;
         final enabled = message != null &&
             state != null &&
             state.isVersionTarget(message) &&
@@ -460,7 +470,6 @@ class _WriteMenu extends StatelessWidget {
         final truncated = message != null &&
             state?.completions[message.messageId] ==
                 MessageCompletion.truncated;
-        final model = modelRoute.value.label;
         PopupMenuItem<String> item(
                 Key key, String value, IconData icon, String label,
                 {bool on = true}) =>
@@ -481,6 +490,16 @@ class _WriteMenu extends StatelessWidget {
               ]),
             );
         return [
+          item(const Key('game-chat-close'), 'close', Icons.close, '关闭聊天'),
+          const PopupMenuDivider(),
+          item(const Key('game-chat-options-notes'), 'notes',
+              Icons.sticky_note_2_outlined, '作者注',
+              on: live),
+          const PopupMenuDivider(),
+          item(const Key('game-chat-options-story-lines'), 'story-lines',
+              Icons.folder_open_outlined, '管理故事线',
+              on: live),
+          const PopupMenuDivider(),
           item(const Key('msg-regenerate'), 'regenerate', Icons.refresh,
               '重写', on: enabled),
           if (truncated)
@@ -489,10 +508,6 @@ class _WriteMenu extends StatelessWidget {
           else
             item(const Key('msg-continue'), 'continue', Icons.east, '继续写',
                 on: enabled),
-          const PopupMenuDivider(),
-          item(const Key('game-chat-model'), 'model', Icons.memory_outlined,
-              model.isEmpty ? '模型' : '模型 · $model',
-              on: workspace.canConfigure),
         ];
       },
     );

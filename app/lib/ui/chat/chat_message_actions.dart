@@ -14,7 +14,8 @@ class ChatMessageMenu extends StatelessWidget {
   final ChatMessage message;
   final VoidCallback onCopy, onEdit, onDelete;
 
-  /// A pencil beside the "…" that edits straight away.
+  /// A pencil beside the "…" that edits straight away (the menu then keeps
+  /// 复制 and 删除, as SillyTavern's does).
   final bool editButton;
 
   const ChatMessageMenu(
@@ -64,11 +65,12 @@ class ChatMessageMenu extends StatelessWidget {
                 key: Key('msg-copy-$id'),
                 value: 'copy',
                 child: const Text('复制')),
-            PopupMenuItem(
-                key: Key('msg-edit-$id'),
-                value: 'edit',
-                enabled: canEdit,
-                child: const Text('编辑消息')),
+            if (!editButton)
+              PopupMenuItem(
+                  key: Key('msg-edit-$id'),
+                  value: 'edit',
+                  enabled: canEdit,
+                  child: const Text('编辑消息')),
             PopupMenuItem(
                 key: Key('msg-delete-$id'),
                 value: 'delete',

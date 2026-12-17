@@ -80,11 +80,28 @@ class ChatMessageMenu extends StatelessWidget {
   }
 }
 
+/// Which of the latest reply's actions a [ChatReplyActions] shows.
+enum ChatReplyParts {
+  /// Versions, 重写 and 继续写 in one row (under the reply).
+  all,
+
+  /// The version switcher and the reply's status (under the reply, when
+  /// the writing actions sit above the composer).
+  versions,
+
+  /// 重写 and 继续写 as quiet tags (above the composer).
+  writing,
+}
+
 class ChatReplyActions extends StatelessWidget {
   final ChatWorkspace workspace;
   final ChatMessage message;
+  final ChatReplyParts parts;
   const ChatReplyActions(
-      {super.key, required this.workspace, required this.message});
+      {super.key,
+      required this.workspace,
+      required this.message,
+      this.parts = ChatReplyParts.all});
 
   @override
   Widget build(BuildContext context) => WorkspaceSelector(
@@ -113,67 +130,92 @@ class ChatReplyActions extends StatelessWidget {
             splashFactory: NoSplash.splashFactory,
           );
           const arrowTarget = BoxConstraints(minWidth: 44, minHeight: 44);
+          final showVersions = parts != ChatReplyParts.writing;
+          final showWriting = parts != ChatReplyParts.versions;
+          final tags = parts == ChatReplyParts.writing;
+          final writeButton = tags
+              ? TextButton.styleFrom(
+                  minimumSize: const Size(44, 36),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  foregroundColor: palette.ink2,
+                  backgroundColor: palette.dialogue.withValues(alpha: 0.08),
+                  disabledBackgroundColor: palette.ink.withValues(alpha: 0.03),
+                  textStyle: MuseTypography.caption,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8)),
+                  visualDensity: VisualDensity.standard,
+                  tapTargetSize: MaterialTapTargetSize.padded,
+                  animationDuration:
+                      MuseMotion.resolve(context, MuseMotion.state),
+                  splashFactory: NoSplash.splashFactory,
+                )
+              : button;
           return Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
             children: [
-              if (completion == MessageCompletion.truncated ||
-                  completion == MessageCompletion.truncatedUnverified)
-                Text('已截断', style: caption),
-              if (completion == MessageCompletion.stopped)
-                Text('已停止', style: caption),
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                IconButton(
-                    tooltip: '上一个回复版本',
-                    constraints: arrowTarget,
-                    color: palette.ink2,
-                    icon: const Icon(Icons.chevron_left, size: 18),
-                    onPressed: state.canSwipeLeft(message)
-                        ? () => chat.swipeLeft(message)
-                        : null),
-                Semantics(
-                    liveRegion: true,
-                    label: '版本 ${version.index + 1} / ${version.count}',
-                    child: Text(
-                      '${version.index + 1}/${version.count}',
-                      style: MuseTypography.caption.copyWith(color: palette.ink2),
-                    )),
-                IconButton(
-                    tooltip: '下一个回复版本',
-                    constraints: arrowTarget,
-                    color: palette.ink2,
-                    icon: const Icon(Icons.chevron_right, size: 18),
-                    onPressed: state.canSwipeRight(message)
-                        ? () => chat.swipeRight(message)
-                        : null),
-              ]),
-              Tooltip(
-                  message: '重写',
-                  child: TextButton(
-                      key: const Key('msg-regenerate'),
-                      style: button,
-                      onPressed:
-                          enabled ? () => chat.regenerate(message) : null,
-                      child: const Text('重写'))),
-              if (completion == MessageCompletion.truncated)
+              if (showVersions) ...[
+                if (completion == MessageCompletion.truncated ||
+                    completion == MessageCompletion.truncatedUnverified)
+                  Text('已截断', style: caption),
+                if (completion == MessageCompletion.stopped)
+                  Text('已停止', style: caption),
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  IconButton(
+                      tooltip: '上一个回复版本',
+                      constraints: arrowTarget,
+                      color: palette.ink2,
+                      icon: const Icon(Icons.chevron_left, size: 18),
+                      onPressed: state.canSwipeLeft(message)
+                          ? () => chat.swipeLeft(message)
+                          : null),
+                  Semantics(
+                      liveRegion: true,
+                      label: '版本 ${version.index + 1} / ${version.count}',
+                      child: Text(
+                        '${version.index + 1}/${version.count}',
+                        style:
+                            MuseTypography.caption.copyWith(color: palette.ink2),
+                      )),
+                  IconButton(
+                      tooltip: '下一个回复版本',
+                      constraints: arrowTarget,
+                      color: palette.ink2,
+                      icon: const Icon(Icons.chevron_right, size: 18),
+                      onPressed: state.canSwipeRight(message)
+                          ? () => chat.swipeRight(message)
+                          : null),
+                ]),
+              ],
+              if (showWriting) ...[
                 Tooltip(
-                    message: '续写',
+                    message: '重写',
                     child: TextButton(
-                        style: button,
-                        onPressed: enabled
-                            ? () => chat.resumePartialReply(message)
-                            : null,
-                        child: const Text('续写')))
-              else
-                Tooltip(
-                    message: '接着这条往下写',
-                    child: TextButton(
-                        key: const Key('msg-continue'),
-                        style: button,
-                        onPressed: enabled
-                            ? () => chat.continueMessage(message)
-                            : null,
-                        child: const Text('继续写'))),
+                        key: const Key('msg-regenerate'),
+                        style: writeButton,
+                        onPressed:
+                            enabled ? () => chat.regenerate(message) : null,
+                        child: const Text('重写'))),
+                if (completion == MessageCompletion.truncated)
+                  Tooltip(
+                      message: '续写',
+                      child: TextButton(
+                          style: writeButton,
+                          onPressed: enabled
+                              ? () => chat.resumePartialReply(message)
+                              : null,
+                          child: const Text('续写')))
+                else
+                  Tooltip(
+                      message: '接着这条往下写',
+                      child: TextButton(
+                          key: const Key('msg-continue'),
+                          style: writeButton,
+                          onPressed: enabled
+                              ? () => chat.continueMessage(message)
+                              : null,
+                          child: const Text('继续写'))),
+              ],
             ],
           );
         },

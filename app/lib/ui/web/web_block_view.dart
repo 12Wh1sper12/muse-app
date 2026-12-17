@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../business.dart';
 import '../../application/web_mode.dart';
 import '../../core/chat/narrative_parser.dart' show NarrativeBlock;
+import '../theme/muse_tokens.dart';
 import 'web_view_host.dart';
 
 /// Where a web block sits in the chat.
@@ -106,16 +107,21 @@ class _WebBlockViewState extends State<WebBlockView> {
         if (s == null || !s.enabled) return widget.fallback;
         final key = widget.place.key;
         final runtime = scope.runtime;
-        if (widget.place.autoRun && !runtime.isLive(key)) {
+        if (widget.place.autoRun &&
+            !runtime.isLive(key) &&
+            !runtime.isFolded(key)) {
           // Start after this frame: acquiring notifies listeners.
           scheduleMicrotask(() {
-            if (mounted && widget.place.autoRun) runtime.acquire(key);
+            if (mounted && widget.place.autoRun && !runtime.isFolded(key)) {
+              runtime.acquire(key);
+            }
           });
         }
         if (!runtime.isLive(key)) {
           return _Stopped(
             key: ValueKey('web-stopped-$key'),
             fallback: widget.fallback,
+            folded: runtime.isFolded(key),
             onRun: () => runtime.acquire(key),
           );
         }
@@ -127,6 +133,7 @@ class _WebBlockViewState extends State<WebBlockView> {
           messageFloor: widget.place.messageFloor,
           lastFloor: widget.place.lastFloor,
           fallback: widget.fallback,
+          onFold: () => runtime.fold(key),
           onFullScreen: () => openWebFullScreen(context,
               scope: scope,
               cardId: widget.place.cardId,
@@ -140,27 +147,110 @@ class _WebBlockViewState extends State<WebBlockView> {
   }
 }
 
-class _Stopped extends StatelessWidget {
+/// A web block that is not running: one slim strip with "展开" (run it)
+/// and "源码" (the code block), so older pages do not interrupt the story.
+class _Stopped extends StatefulWidget {
   final Widget fallback;
+  final bool folded;
   final VoidCallback onRun;
-  const _Stopped({super.key, required this.fallback, required this.onRun});
+  const _Stopped({
+    super.key,
+    required this.fallback,
+    required this.folded,
+    required this.onRun,
+  });
 
   @override
-  Widget build(BuildContext context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          fallback,
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              key: const Key('web-run'),
-              onPressed: onRun,
-              icon: const Icon(Icons.play_arrow_rounded, size: 18),
-              label: const Text('运行网页'),
+  State<_Stopped> createState() => _StoppedState();
+}
+
+class _StoppedState extends State<_Stopped> {
+  bool _source = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = MusePaletteTheme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DecoratedBox(
+          key: const Key('web-strip'),
+          decoration: BoxDecoration(
+            color: palette.dialogue.withValues(alpha: 0.07),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+            child: Row(
+              children: [
+                Icon(Icons.web_asset_outlined, size: 18, color: palette.ink2),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('网页界面',
+                          style: MuseTypography.label
+                              .copyWith(color: palette.ink)),
+                      Text(widget.folded ? '已收起' : '点「展开」运行',
+                          style: MuseTypography.caption
+                              .copyWith(color: palette.ink3)),
+                    ],
+                  ),
+                ),
+                _QuietButton(
+                  key: const Key('web-strip-source'),
+                  label: _source ? '收起源码' : '源码',
+                  onPressed: () => setState(() => _source = !_source),
+                ),
+                _QuietButton(
+                  key: const Key('web-run'),
+                  label: '展开',
+                  accent: true,
+                  onPressed: widget.onRun,
+                ),
+              ],
             ),
           ),
-        ],
-      );
+        ),
+        if (_source)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: widget.fallback,
+          ),
+      ],
+    );
+  }
+}
+
+class _QuietButton extends StatelessWidget {
+  final String label;
+  final bool accent;
+  final VoidCallback onPressed;
+  const _QuietButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.accent = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = MusePaletteTheme.of(context);
+    return TextButton(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        minimumSize: const Size(44, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        foregroundColor: accent ? palette.dialogue : palette.ink3,
+        textStyle: MuseTypography.caption,
+        visualDensity: VisualDensity.standard,
+        splashFactory: NoSplash.splashFactory,
+      ),
+      child: Text(label),
+    );
+  }
 }
 
 /// A live page: the web view sized to the page's height (up to most of the
@@ -172,6 +262,9 @@ class WebCardFrame extends StatefulWidget {
   final int messageFloor, lastFloor;
   final Widget fallback;
   final VoidCallback? onFullScreen;
+
+  /// Folds the page back into its strip.
+  final VoidCallback? onFold;
 
   /// Full screen: the view fills its box and the page scrolls itself.
   final bool fullScreen;
@@ -185,6 +278,7 @@ class WebCardFrame extends StatefulWidget {
     required this.lastFloor,
     required this.fallback,
     this.onFullScreen,
+    this.onFold,
     this.fullScreen = false,
   });
 
@@ -329,7 +423,7 @@ class _WebCardFrameState extends State<WebCardFrame> {
                 key: const Key('web-frame-view'),
                 height: height,
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(10),
                   child: view,
                 ),
               ),
@@ -345,16 +439,22 @@ class _WebCardFrameState extends State<WebCardFrame> {
               ),
             Row(
               children: [
-                TextButton(
+                _QuietButton(
                   key: const Key('web-source'),
                   onPressed: () => setState(() => _showSource = !_showSource),
-                  child: Text(_showSource ? '收起源码' : '源码'),
+                  label: _showSource ? '收起源码' : '源码',
                 ),
                 if (widget.onFullScreen != null)
-                  TextButton(
+                  _QuietButton(
                     key: const Key('web-fullscreen'),
-                    onPressed: widget.onFullScreen,
-                    child: const Text('全屏'),
+                    onPressed: widget.onFullScreen!,
+                    label: '全屏',
+                  ),
+                if (widget.onFold != null)
+                  _QuietButton(
+                    key: const Key('web-fold'),
+                    onPressed: widget.onFold!,
+                    label: '收起',
                   ),
               ],
             ),

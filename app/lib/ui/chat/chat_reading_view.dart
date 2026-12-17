@@ -55,6 +55,11 @@ enum ChatReadingLook {
   /// A page of prose: the player's turns are short muted lines starting
   /// with "›", characters are named only when more than one speaks.
   book,
+
+  /// SillyTavern's reading page (the game chat): no bubbles or bars; a
+  /// small portrait in a column on the left, the name and the prose
+  /// aligned in one column beside it; narration in italics.
+  portrait,
 }
 
 class ChatReadingView extends StatefulWidget {
@@ -272,6 +277,36 @@ class _ChatReadingViewState extends State<ChatReadingView> {
     final text = preview.selected.text;
     final prose = _prose(_openingProse, 'opening-$index',
         preview.displayText(text), false, brightness, style);
+    if (widget.look == ChatReadingLook.portrait) {
+      return (
+        count: 3 + (text.isEmpty ? 1 : 0),
+        build: (row) => switch (row) {
+              0 => _OpeningHeading(
+                  title: labels.openingTitle(index),
+                  subtitle: labels.subtitle,
+                  index: index,
+                ),
+              1 => _PortraitTurn(
+                  key: const ValueKey('chat-prose-opening'),
+                  name: preview.name,
+                  cardId: preview.cardId,
+                  avatarPath: preview.avatarPath,
+                  children: List.generate(prose.count, prose.build),
+                ),
+              2 when text.isEmpty => Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    '写下第一句开始对话。',
+                    style: MuseTypography.body.copyWith(
+                      color: MusePaletteTheme.of(context).ink3,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+              _ => const SizedBox(height: 24),
+            },
+      );
+    }
     return (
       count: 3 + prose.count + (text.isEmpty ? 1 : 0),
       build: (row) {
@@ -313,7 +348,7 @@ class _ChatReadingViewState extends State<ChatReadingView> {
     if (message.quarantined ||
         !message.isAssistant ||
         cardId == null ||
-        widget.look != ChatReadingLook.chat ||
+        widget.look == ChatReadingLook.book ||
         WebModeScope.maybeOf(context) == null) {
       return null;
     }
@@ -402,6 +437,31 @@ class _ChatReadingViewState extends State<ChatReadingView> {
           ),
         ),
       );
+    } else if (widget.look == ChatReadingLook.portrait) {
+      final characterName =
+          state.names[message.characterId] ?? message.characterName ?? '角色';
+      final showActions = !message.isUser &&
+          !isStreaming &&
+          !preparing &&
+          versionTarget != null &&
+          versionTarget.isAssistant &&
+          message.messageId != null &&
+          versionTarget.messageId == message.messageId &&
+          versionTarget.groupId == message.groupId;
+      final turn = _PortraitTurn(
+        key: ValueKey('chat-prose-$id'),
+        name: message.isUser ? '你' : characterName,
+        user: message.isUser,
+        cardId: message.characterId,
+        avatarPath: message.isUser ? null : state.avatars[message.characterId],
+        trailing: widget.userActions?.call(message),
+        children: [
+          ...paragraphs,
+          if (!message.isUser && isStreaming) const SizedBox(height: 32),
+          if (showActions) widget.actions(message),
+        ],
+      );
+      row = isStreaming ? SelectionContainer.disabled(child: turn) : turn;
     } else {
       final characterName =
           state.names[message.characterId] ?? message.characterName ?? '角色';
@@ -571,10 +631,19 @@ class _ChatReadingViewState extends State<ChatReadingView> {
     // The old chat page keeps the stock palette for the brightness: the app
     // theme's palette is interpolated while the theme animates, and
     // paragraphs are cached.
-    final style = NarrativeStyle.reading(theme.brightness,
+    final reading = NarrativeStyle.reading(theme.brightness,
         palette: widget.look == ChatReadingLook.book || widget.pagePalette
             ? theme.extension<MusePaletteTheme>()
             : null);
+    // SillyTavern's proportions: italic grey narration, bold amber
+    // dialogue, a blank line's worth between paragraphs.
+    final style = widget.look == ChatReadingLook.portrait
+        ? reading.copyWith(
+            cjkNoItalic: false,
+            dialogueWeight: FontWeight.w600,
+            paragraphSpacingEm: 1.0,
+          )
+        : reading;
     final isPreview = w.isPreview;
     final state = isPreview ? null : w.chat!.state;
     final openingRows =
@@ -650,7 +719,10 @@ class _ChatReadingViewState extends State<ChatReadingView> {
                       if (index.isOdd) {
                         return messages[messageIndex].variant != null
                             ? const SizedBox.shrink()
-                            : const SizedBox(height: ChatSpacing.messageGap);
+                            : SizedBox(
+                                height: widget.look == ChatReadingLook.portrait
+                                    ? _portraitTurnGap
+                                    : ChatSpacing.messageGap);
                       }
                       return _messageRow(
                           state!, messageIndex, versionTarget, theme, style);
@@ -764,6 +836,93 @@ class _Paragraph extends StatelessWidget {
           textScaler: TextScaler.linear(scale),
         ),
       );
+}
+
+const _portraitTurnGap = 22.0;
+
+/// One turn in the portrait look: the speaker's portrait on the left; the
+/// name (and the message menu) over the prose in the column beside it.
+class _PortraitTurn extends StatelessWidget {
+  static const portraitWidth = 40.0, portraitHeight = 52.0, gap = 12.0;
+
+  final String name;
+  final bool user;
+  final String? cardId, avatarPath;
+  final Widget? trailing;
+  final List<Widget> children;
+
+  const _PortraitTurn({
+    super.key,
+    required this.name,
+    this.user = false,
+    this.cardId,
+    this.avatarPath,
+    this.trailing,
+    required this.children,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = MusePaletteTheme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ExcludeSemantics(
+          child: user
+              ? Container(
+                  key: const Key('chat-portrait-player'),
+                  width: portraitWidth,
+                  height: portraitHeight,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: palette.dialogue.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(Icons.person_outline,
+                      size: 20, color: palette.ink2),
+                )
+              : ChatAvatar(
+                  name,
+                  cardId: cardId,
+                  avatarPath: avatarPath,
+                  size: portraitWidth,
+                  height: portraitHeight,
+                  radius: 8,
+                ),
+        ),
+        const SizedBox(width: gap),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // The message menu keeps its 44-point target; the name sits
+              // centred beside it.
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 30),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textHeightBehavior: museTextHeightBehavior,
+                        style: MuseTypography.style(16, 1.3, FontWeight.w700)
+                            .copyWith(color: palette.ink, letterSpacing: 0.5),
+                      ),
+                    ),
+                    if (trailing != null) trailing!,
+                  ],
+                ),
+              ),
+              const SizedBox(height: 4),
+              ...children,
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _OpeningHeading extends StatelessWidget {

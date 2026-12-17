@@ -83,6 +83,10 @@ class ChatComposer extends StatefulWidget {
   final String modelLabel;
   final ValueListenable<ChatActiveModelRoute>? activeModelRouteListenable;
   final VoidCallback onCast, onTools, onConfigure, onSending;
+
+  /// The game chat's quieter field: squarer corners, and a paper-plane send
+  /// button in the accent colour instead of a filled circle.
+  final bool flat;
   const ChatComposer({
     super.key,
     required this.workspace,
@@ -94,6 +98,7 @@ class ChatComposer extends StatefulWidget {
     required this.onTools,
     required this.onConfigure,
     required this.onSending,
+    this.flat = false,
   });
   @override
   State<ChatComposer> createState() => _ChatComposerState();
@@ -198,7 +203,14 @@ class _ChatComposerState extends State<ChatComposer> {
                     label: Text(speakerChip))),
           Container(
             padding: const EdgeInsets.fromLTRB(12, 8, 8, 6),
-            decoration: palette.cardDecoration(radius: 20),
+            decoration: widget.flat
+                ? BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                        color: palette.dialogue.withValues(alpha: 0.18)),
+                  )
+                : palette.cardDecoration(radius: 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -251,12 +263,21 @@ class _ChatComposerState extends State<ChatComposer> {
                     final sendActive = onPrimary != null;
                     final pending = !state.generating &&
                         (state.preparingTurn || state.busy);
+                    final flat = widget.flat;
                     final background = state.canStop
                         ? Color.alphaBlend(palette.danger.tint, palette.surface)
-                        : sendActive ? palette.ink : palette.surface2;
+                        : flat
+                            ? Colors.transparent
+                            : sendActive
+                                ? palette.ink
+                                : palette.surface2;
                     final foreground = state.canStop
                         ? palette.danger.mark
-                        : sendActive ? palette.canvas : palette.mutedOnSurface2;
+                        : flat
+                            ? palette.dialogue
+                            : sendActive
+                                ? palette.canvas
+                                : palette.mutedOnSurface2;
                     return Row(
                       children: [
                         IconButton(
@@ -319,10 +340,15 @@ class _ChatComposerState extends State<ChatComposer> {
                               fixedSize: const Size(44, 44),
                               visualDensity: VisualDensity.standard,
                               backgroundColor: background,
-                              disabledBackgroundColor: palette.surface2,
+                              disabledBackgroundColor: widget.flat
+                                  ? Colors.transparent
+                                  : palette.surface2,
                               foregroundColor: foreground,
                               disabledForegroundColor: palette.mutedOnSurface2,
-                              shape: const CircleBorder(),
+                              shape: widget.flat
+                                  ? RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12))
+                                  : const CircleBorder(),
                               animationDuration: motion,
                               splashFactory: NoSplash.splashFactory,
                               enableFeedback: false,
@@ -346,10 +372,12 @@ class _ChatComposerState extends State<ChatComposer> {
                                           key: ValueKey('send-stop'),
                                           size: 18,
                                         )
-                                      : const Icon(
-                                          Icons.arrow_upward_rounded,
-                                          key: ValueKey('send-ready'),
-                                          size: 18,
+                                      : Icon(
+                                          widget.flat
+                                              ? Icons.send_outlined
+                                              : Icons.arrow_upward_rounded,
+                                          key: const ValueKey('send-ready'),
+                                          size: widget.flat ? 22 : 18,
                                         ),
                             ),
                           ),

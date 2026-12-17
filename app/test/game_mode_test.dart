@@ -24,7 +24,6 @@ import 'package:muse_app/ui/game/game_chat_page.dart';
 import 'package:muse_app/ui/game/game_page.dart';
 import 'package:muse_app/ui/library/library_navigation.dart';
 import 'package:muse_app/ui/theme/muse_tokens.dart';
-import 'package:muse_app/ui/theme/muse_shell_tokens.dart';
 import 'package:muse_app/ui/web/web_mode_host.dart';
 import 'package:muse_app/ui/web/web_view_host.dart';
 
@@ -542,11 +541,21 @@ void main() {
       expect(find.byType(GameChatPage), findsOneWidget);
       expect(find.text('起雾'), findsWidgets);
       expect(find.text('雾港 · 林砚、阿澄与你'), findsOneWidget);
-      // The messages are drawn in the game palette, like the shell.
+      // The messages are drawn in the chat page's own palette, in the
+      // portrait (SillyTavern) layout.
       final reader = find.byType(ChatReadingView);
       expect(t.widget<ChatReadingView>(reader).pagePalette, isTrue);
+      expect(t.widget<ChatReadingView>(reader).look, ChatReadingLook.portrait);
       expect(Theme.of(t.element(reader)).extension<MusePaletteTheme>()?.canvas,
-          MuseShellPalette.game.canvas);
+          GameChatPage.palette.canvas);
+      // 重写 / 继续写 for the latest reply sit over the composer, once.
+      final quick = find.byKey(const Key('game-chat-quick-write'));
+      expect(quick, findsOneWidget);
+      for (final key in const ['msg-regenerate', 'msg-continue']) {
+        expect(find.byKey(Key(key)), findsOneWidget);
+        expect(find.descendant(of: quick, matching: find.byKey(Key(key))),
+            findsOneWidget);
+      }
 
       // 幕后: the secret is shown to the player, directives are saved.
       await tap(t, find.byKey(const Key('game-chat-backstage')));

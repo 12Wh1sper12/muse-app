@@ -164,6 +164,35 @@ void main() {
         reason: 'the one used longest ago stopped');
   });
 
+  testWidgets('a stopped block is one strip; source on demand; 收起 stays folded',
+      (tester) async {
+    cards['c1'] = const WebCardSettings(enabled: true);
+    await tester.pumpWidget(host(block(autoRun: false)));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('web-strip')), findsOneWidget);
+    expect(find.byKey(const Key('fallback')), findsNothing,
+        reason: 'the code block waits behind 源码');
+    await tester.tap(find.byKey(const Key('web-strip-source')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('fallback')), findsOneWidget);
+
+    // A block that runs on its own, folded by the player, stays folded.
+    await tester.pumpWidget(host(block(key: 'm9/0')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('fake-web-view')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('web-fold')));
+    await tester.pumpAndSettle();
+    expect(runtime.live, isEmpty);
+    expect(runtime.isFolded('m9/0'), isTrue);
+    expect(find.byKey(const Key('web-strip')), findsOneWidget);
+    expect(find.byKey(const Key('fake-web-view')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('web-run')));
+    await tester.pumpAndSettle();
+    expect(runtime.isFolded('m9/0'), isFalse);
+    expect(find.byKey(const Key('fake-web-view')), findsOneWidget);
+  });
+
   testWidgets('a blocked network request shows the hint', (tester) async {
     cards['c1'] = const WebCardSettings(enabled: true);
     await tester.pumpWidget(host(block()));

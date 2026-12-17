@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../api.dart';
+import '../../models.dart' show ChatMessage;
 import '../../application/chat_author_notes.dart';
 import '../../application/chat_configuration.dart';
 import '../../application/chat_reading_preferences.dart';
@@ -48,7 +49,7 @@ class GameChatPage extends StatelessWidget {
     this.readingPreferences,
   });
 
-  static const palette = MuseShellPalette.game;
+  static const palette = MuseShellPalette.gameChat;
 
   @override
   Widget build(BuildContext context) => MuseShellScope(
@@ -125,7 +126,7 @@ class GameChatPage extends StatelessWidget {
                         viewportKey: host.readerKey,
                         tailEndKey: host.tailEndKey,
                         workspace: w,
-                        look: ChatReadingLook.chat,
+                        look: ChatReadingLook.portrait,
                         pagePalette: true,
                         onInspectWorldbooks: () => host.configure(w, true),
                         onConfigureBindings: () =>
@@ -150,8 +151,11 @@ class GameChatPage extends StatelessWidget {
                               ),
                         quarantineActions: host.quarantineActions,
                         userActions: host.messageActions,
-                        actions: (message) =>
-                            ChatReplyActions(workspace: w, message: message),
+                        // 重写 / 继续写 sit above the composer.
+                        actions: (message) => ChatReplyActions(
+                            workspace: w,
+                            message: message,
+                            parts: ChatReplyParts.versions),
                       ),
                     ),
                   ),
@@ -177,6 +181,7 @@ class GameChatPage extends StatelessWidget {
                   ? ChatOpeningNav(workspace: w, onChoose: host.openings)
                   : const SizedBox.shrink(),
             ),
+            _QuickWriteBar(workspace: w),
             WorkspaceSelector(
               workspace: w,
               select: (w) => w.composerState,
@@ -184,6 +189,7 @@ class GameChatPage extends StatelessWidget {
                 workspace: w,
                 composer: composer,
                 factor: host.factor,
+                flat: true,
                 activeModelRouteListenable: host.activeModelRoute,
                 onCast: host.cast,
                 onTools: host.tools,
@@ -371,6 +377,54 @@ class GameChatPage extends StatelessWidget {
         ..showSnackBar(const SnackBar(content: Text('没能改发言方式，请等这一轮结束再试。')));
     }
   }
+}
+
+/// 重写 / 继续写 for the latest reply, as quiet tags over the composer.
+/// Hidden while a turn is being prepared or written.
+class _QuickWriteBar extends StatelessWidget {
+  final ChatWorkspace workspace;
+  const _QuickWriteBar({required this.workspace});
+
+  static ChatMessage? _target(ChatWorkspace w) {
+    final state = w.chat?.state;
+    if (state == null ||
+        w.isPreview ||
+        state.preparingTurn ||
+        state.streamingIndex != null) {
+      return null;
+    }
+    final messages = state.messages;
+    final i =
+        messages.lastIndexWhere((m) => m.variant == null && !m.quarantined);
+    if (i < 0) return null;
+    final m = messages[i];
+    return m.isAssistant && m.messageId != null ? m : null;
+  }
+
+  @override
+  Widget build(BuildContext context) => WorkspaceSelector<(String?, String?)>(
+        workspace: workspace,
+        select: (w) {
+          final m = _target(w);
+          return (m?.messageId, m?.groupId);
+        },
+        builder: (context, _) {
+          final message = _target(workspace);
+          if (message == null) return const SizedBox.shrink();
+          return Padding(
+            key: const Key('game-chat-quick-write'),
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: ChatReplyActions(
+                workspace: workspace,
+                message: message,
+                parts: ChatReplyParts.writing,
+              ),
+            ),
+          );
+        },
+      );
 }
 
 class _MenuRow extends StatelessWidget {

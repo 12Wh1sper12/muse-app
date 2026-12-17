@@ -93,7 +93,12 @@ void main() {
             t.role.equals('assistant') &
             t.isSelected.equals(true) &
             t.variant.isNull())
-        ..orderBy([(t) => OrderingTerm.desc(t.createdAt)])
+        // Times are stored to the second; two replies of one second are
+        // told apart by the order they were saved in.
+        ..orderBy([
+          (t) => OrderingTerm.desc(t.createdAt),
+          (_) => OrderingTerm.desc(const CustomExpression<int>('rowid')),
+        ])
         ..limit(1))
       .getSingle());
 

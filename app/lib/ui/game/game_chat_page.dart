@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../api.dart';
 import '../../models.dart' show ChatMessage;
+import '../../application/chat_session.dart' show MessageCompletion;
 import '../../application/chat_author_notes.dart';
 import '../../application/chat_configuration.dart';
 import '../../application/chat_reading_preferences.dart';
@@ -17,6 +19,7 @@ import '../chat/chat_message_actions.dart';
 import '../chat/chat_reading_view.dart';
 import '../chat/workspace_selector.dart';
 import '../settings/player_persona_page.dart';
+import '../muse_theme.dart';
 import '../theme/muse_shell_theme_data.dart';
 import '../theme/muse_shell_tokens.dart';
 import '../web/web_mode_host.dart';
@@ -150,12 +153,17 @@ class GameChatPage extends StatelessWidget {
                                 ),
                               ),
                         quarantineActions: host.quarantineActions,
-                        userActions: host.messageActions,
-                        // 重写 / 继续写 sit above the composer.
-                        actions: (message) => ChatReplyActions(
-                            workspace: w,
-                            message: message,
-                            parts: ChatReplyParts.versions),
+                        userActions: (message) =>
+                            host.messageActions(message, editButton: true),
+                        // The version arrows sit at the reply's right edge;
+                        // 重写 / 继续写 are in the composer's ☰ menu.
+                        actions: (message) => Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: ChatReplyActions(
+                              workspace: w,
+                              message: message,
+                              parts: ChatReplyParts.versions),
+                        ),
                       ),
                     ),
                   ),
@@ -181,7 +189,6 @@ class GameChatPage extends StatelessWidget {
                   ? ChatOpeningNav(workspace: w, onChoose: host.openings)
                   : const SizedBox.shrink(),
             ),
-            _QuickWriteBar(workspace: w),
             WorkspaceSelector(
               workspace: w,
               select: (w) => w.composerState,
@@ -190,6 +197,10 @@ class GameChatPage extends StatelessWidget {
                 composer: composer,
                 factor: host.factor,
                 flat: true,
+                leading: _WriteMenu(
+                    workspace: w,
+                    modelRoute: host.activeModelRoute,
+                    onConfigure: () => host.configure(w, false)),
                 activeModelRouteListenable: host.activeModelRoute,
                 onCast: host.cast,
                 onTools: host.tools,
@@ -379,12 +390,20 @@ class GameChatPage extends StatelessWidget {
   }
 }
 
-/// 重写 / 继续写 for the latest reply, as quiet tags over the composer.
-/// Hidden while a turn is being prepared or written.
-class _QuickWriteBar extends StatelessWidget {
+/// The composer's ☰ menu, as in SillyTavern: 重写 and 继续写 (or 续写) for
+/// the latest reply, and the story line's model.
+class _WriteMenu extends StatelessWidget {
   final ChatWorkspace workspace;
-  const _QuickWriteBar({required this.workspace});
+  final ValueListenable<ChatActiveModelRoute> modelRoute;
+  final VoidCallback onConfigure;
 
+  const _WriteMenu({
+    required this.workspace,
+    required this.modelRoute,
+    required this.onConfigure,
+  });
+
+  /// The latest reply, while nothing is being prepared or written.
   static ChatMessage? _target(ChatWorkspace w) {
     final state = w.chat?.state;
     if (state == null ||
@@ -402,29 +421,82 @@ class _QuickWriteBar extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => WorkspaceSelector<(String?, String?)>(
-        workspace: workspace,
-        select: (w) {
-          final m = _target(w);
-          return (m?.messageId, m?.groupId);
-        },
-        builder: (context, _) {
-          final message = _target(workspace);
-          if (message == null) return const SizedBox.shrink();
-          return Padding(
-            key: const Key('game-chat-quick-write'),
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: ChatReplyActions(
-                workspace: workspace,
-                message: message,
-                parts: ChatReplyParts.writing,
-              ),
-            ),
-          );
-        },
-      );
+  Widget build(BuildContext context) {
+    final palette = MusePaletteTheme.of(context);
+    return PopupMenuButton<String>(
+      key: const Key('game-chat-write-menu'),
+      tooltip: '重写与继续',
+      icon: Icon(Icons.menu, size: 22, color: palette.ink3),
+      position: PopupMenuPosition.over,
+      constraints: const BoxConstraints(minWidth: 180),
+      color: Color.alphaBlend(
+          palette.ink.withValues(alpha: 0.06), palette.surface),
+      elevation: 8,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      style: IconButton.styleFrom(
+        minimumSize: const Size(44, 44),
+        visualDensity: VisualDensity.standard,
+      ),
+      onSelected: (value) {
+        final chat = workspace.chat, message = _target(workspace);
+        if (value == 'model') return onConfigure();
+        if (chat == null || message == null) return;
+        switch (value) {
+          case 'regenerate':
+            chat.regenerate(message);
+          case 'continue':
+            chat.continueMessage(message);
+          case 'resume':
+            chat.resumePartialReply(message);
+        }
+      },
+      itemBuilder: (_) {
+        final message = _target(workspace);
+        final state = workspace.chat?.state;
+        final enabled = message != null &&
+            state != null &&
+            state.isVersionTarget(message) &&
+            state.canSwitchVersion(message);
+        final truncated = message != null &&
+            state?.completions[message.messageId] ==
+                MessageCompletion.truncated;
+        final model = modelRoute.value.label;
+        PopupMenuItem<String> item(
+                Key key, String value, IconData icon, String label,
+                {bool on = true}) =>
+            PopupMenuItem(
+              key: key,
+              value: value,
+              enabled: on,
+              child: Row(children: [
+                Icon(icon, size: 18, color: on ? palette.ink2 : palette.ink3),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: MuseTypography.body.copyWith(
+                          color: on ? palette.ink : palette.ink3)),
+                ),
+              ]),
+            );
+        return [
+          item(const Key('msg-regenerate'), 'regenerate', Icons.refresh,
+              '重写', on: enabled),
+          if (truncated)
+            item(const Key('msg-resume'), 'resume', Icons.east, '续写',
+                on: enabled)
+          else
+            item(const Key('msg-continue'), 'continue', Icons.east, '继续写',
+                on: enabled),
+          const PopupMenuDivider(),
+          item(const Key('game-chat-model'), 'model', Icons.memory_outlined,
+              model.isEmpty ? '模型' : '模型 · $model',
+              on: workspace.canConfigure),
+        ];
+      },
+    );
+  }
 }
 
 class _MenuRow extends StatelessWidget {

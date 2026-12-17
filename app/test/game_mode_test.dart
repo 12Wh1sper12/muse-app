@@ -548,14 +548,19 @@ void main() {
       expect(t.widget<ChatReadingView>(reader).look, ChatReadingLook.portrait);
       expect(Theme.of(t.element(reader)).extension<MusePaletteTheme>()?.canvas,
           GameChatPage.palette.canvas);
-      // 重写 / 继续写 for the latest reply sit over the composer, once.
-      final quick = find.byKey(const Key('game-chat-quick-write'));
-      expect(quick, findsOneWidget);
+      // 重写 / 继续写 for the latest reply live in the composer's ☰ menu,
+      // not on the page.
+      for (final key in const ['msg-regenerate', 'msg-continue']) {
+        expect(find.byKey(Key(key)), findsNothing);
+      }
+      await tap(t, find.byKey(const Key('game-chat-write-menu')));
       for (final key in const ['msg-regenerate', 'msg-continue']) {
         expect(find.byKey(Key(key)), findsOneWidget);
-        expect(find.descendant(of: quick, matching: find.byKey(Key(key))),
-            findsOneWidget);
       }
+      await t.tapAt(const Offset(10, 10));
+      await settle(t);
+      // The reply's byline has a pencil beside its "…".
+      expect(find.byTooltip('编辑消息'), findsWidgets);
 
       // 幕后: the secret is shown to the player, directives are saved.
       await tap(t, find.byKey(const Key('game-chat-backstage')));
@@ -583,6 +588,41 @@ void main() {
       await settle(t, rounds: 20);
       expect(find.byType(GameChatPage), findsNothing);
       expect(find.byKey(const Key('game-page')), findsOneWidget);
+    });
+
+    testWidgets('a swipe on the latest reply switches its version',
+        (t) async {
+      final line = await t.runAsync(() async {
+        final game = GameWorkspaceController(api: api, gameId: gameId);
+        await game.addFromLibrary(linYan);
+        final member = game.snapshot!.members.single.id;
+        final versions = [
+          GameChatOpening.firstMes('灯亮了。'),
+          GameChatOpening.custom('灯又灭了。'),
+        ];
+        final id = await game.createStoryLine(
+          memberIds: [member],
+          name: '起雾',
+          opening: versions.first,
+          openingVersions: versions,
+          openingCardId: member,
+        );
+        game.dispose();
+        return id;
+      });
+      await pumpGame(t, realChat: true);
+      await tap(t, find.byKey(Key('game-story-line-$line')));
+      await settle(t, rounds: 40);
+      expect(find.text('1/2'), findsOneWidget);
+      final reply = find.byKey(const Key('chat-swipe-versions'));
+      expect(reply, findsOneWidget);
+      await t.fling(reply, const Offset(-300, 0), 1000);
+      await settle(t, rounds: 20);
+      expect(find.text('2/2'), findsOneWidget);
+      expect(find.textContaining('灯又灭了。', findRichText: true), findsWidgets);
+      await t.fling(reply, const Offset(300, 0), 1000);
+      await settle(t, rounds: 20);
+      expect(find.text('1/2'), findsOneWidget);
     });
 
     testWidgets('a card with web mode on shows its page in the game chat',

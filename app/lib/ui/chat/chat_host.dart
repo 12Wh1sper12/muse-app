@@ -721,10 +721,13 @@ class ChatHostState extends State<ChatHost> with WidgetsBindingObserver {
 
   ChatController? _currentChat() => w.chat;
 
-  /// Copy / edit / delete for a user message.
-  Widget messageActions(ChatMessage message) => ChatMessageMenu(
+  /// Copy / edit / delete for a user message; [editButton] adds a pencil
+  /// beside the menu.
+  Widget messageActions(ChatMessage message, {bool editButton = false}) =>
+      ChatMessageMenu(
         workspace: w,
         message: message,
+        editButton: editButton,
         onCopy: () => copyChatMessage(context, message),
         onEdit: () => editChatMessage(
           context,

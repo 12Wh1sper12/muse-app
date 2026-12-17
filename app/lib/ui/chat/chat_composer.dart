@@ -84,9 +84,13 @@ class ChatComposer extends StatefulWidget {
   final ValueListenable<ChatActiveModelRoute>? activeModelRouteListenable;
   final VoidCallback onCast, onTools, onConfigure, onSending;
 
-  /// The game chat's quieter field: squarer corners, and a paper-plane send
-  /// button in the accent colour instead of a filled circle.
+  /// The game chat's bar: one flat full-width strip with [leading], the
+  /// tools wand, the field and a paper-plane send button. No model pill or
+  /// 继续 button: an empty draft sends as 继续.
   final bool flat;
+
+  /// Shown first in the [flat] bar (the game chat's ☰ menu).
+  final Widget? leading;
   const ChatComposer({
     super.key,
     required this.workspace,
@@ -99,6 +103,7 @@ class ChatComposer extends StatefulWidget {
     required this.onConfigure,
     required this.onSending,
     this.flat = false,
+    this.leading,
   });
   @override
   State<ChatComposer> createState() => _ChatComposerState();
@@ -148,9 +153,141 @@ class _ChatComposerState extends State<ChatComposer> {
       splashFactory: NoSplash.splashFactory,
     );
     final statusNotice = state.statusNotice;
+    final flat = widget.flat;
+
+    final field = ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 120),
+      child: DefaultTextHeightBehavior(
+        textHeightBehavior: museTextHeightBehavior,
+        child: TextField(
+          key: const Key('chat-draft'),
+          readOnly: state.inputReadOnly,
+          controller: text,
+          minLines: 1,
+          maxLines: 5,
+          textInputAction: TextInputAction.newline,
+          style: MuseTypography.body.copyWith(
+            fontSize:
+                (15 * widget.factor).clamp(12.0, double.infinity).toDouble(),
+            color: palette.ink,
+          ),
+          decoration: InputDecoration(
+            hintText: '你要做什么？',
+            filled: false,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            disabledBorder: InputBorder.none,
+            isDense: true,
+            contentPadding: EdgeInsets.symmetric(vertical: flat ? 12 : 4),
+            hintStyle: MuseTypography.body.copyWith(color: palette.ink3),
+          ),
+        ),
+      ),
+    );
+
+    // The primary action for the current draft, and whether an empty draft
+    // continues the story.
+    (VoidCallback?, bool) primary(TextEditingValue editing) {
+      final showContinue = state.canContinueEmpty &&
+          !text.isComposing &&
+          editing.text.trim().isEmpty;
+      final VoidCallback? onPrimary = switch (state.primaryAction) {
+        ChatComposerPrimaryAction.stop => w.chat?.stop,
+        ChatComposerPrimaryAction.send ||
+        ChatComposerPrimaryAction.retryFirstReply =>
+          text.isComposing ? null : sendConfirmedText,
+        ChatComposerPrimaryAction.continueEmpty =>
+          showContinue ? continueEmptyStory : null,
+        ChatComposerPrimaryAction.disabled => null,
+      };
+      return (onPrimary, showContinue);
+    }
+
+    Widget sendButton(VoidCallback? onPrimary, bool showContinue) {
+      final sendActive = onPrimary != null;
+      final pending = !state.generating && (state.preparingTurn || state.busy);
+      final background = state.canStop
+          ? Color.alphaBlend(palette.danger.tint, palette.surface)
+          : flat
+              ? Colors.transparent
+              : sendActive
+                  ? palette.ink
+                  : palette.surface2;
+      final foreground = state.canStop
+          ? palette.danger.mark
+          : flat
+              ? palette.dialogue
+              : sendActive
+                  ? palette.canvas
+                  : palette.mutedOnSurface2;
+      return SizedBox(
+        width: 44,
+        height: 44,
+        child: IconButton(
+          key: const Key('chat-send'),
+          tooltip: state.canStop
+              ? '停止生成'
+              : text.isComposing
+                  ? '请先确认输入法候选词'
+                  : showContinue
+                      ? '继续'
+                      : state.pendingFirstGeneration
+                          ? '重试角色回复'
+                          : state.isPreview
+                              ? '发送首句'
+                              : '发送回应',
+          onPressed: onPrimary,
+          style: IconButton.styleFrom(
+            padding: EdgeInsets.zero,
+            minimumSize: const Size(44, 44),
+            fixedSize: const Size(44, 44),
+            visualDensity: VisualDensity.standard,
+            backgroundColor: background,
+            disabledBackgroundColor:
+                flat ? Colors.transparent : palette.surface2,
+            foregroundColor: foreground,
+            disabledForegroundColor: palette.mutedOnSurface2,
+            shape: flat
+                ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
+                : const CircleBorder(),
+            animationDuration: motion,
+            splashFactory: NoSplash.splashFactory,
+            enableFeedback: false,
+          ),
+          icon: AnimatedSwitcher(
+            duration: motion,
+            child: pending
+                ? SizedBox(
+                    key: const ValueKey('send-preparing'),
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      value: motion == Duration.zero ? 0.75 : null,
+                      strokeWidth: 2,
+                      color: palette.ink2,
+                    ),
+                  )
+                : state.canStop
+                    ? const Icon(
+                        Icons.stop_rounded,
+                        key: ValueKey('send-stop'),
+                        size: 18,
+                      )
+                    : Icon(
+                        flat ? Icons.send_outlined : Icons.arrow_upward_rounded,
+                        key: const ValueKey('send-ready'),
+                        size: flat ? 22 : 18,
+                      ),
+          ),
+        ),
+      );
+    }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+      padding: flat
+          ? const EdgeInsets.only(top: 4)
+          : const EdgeInsets.fromLTRB(12, 4, 12, 8),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -201,194 +338,98 @@ class _ChatComposerState extends State<ChatComposer> {
                     onPressed: state.canSelectSpeaker ? widget.onCast : null,
                     icon: const Icon(Icons.expand_more),
                     label: Text(speakerChip))),
-          Container(
-            padding: const EdgeInsets.fromLTRB(12, 8, 8, 6),
-            decoration: widget.flat
-                ? BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                        color: palette.dialogue.withValues(alpha: 0.18)),
-                  )
-                : palette.cardDecoration(radius: 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 120),
-                  child: DefaultTextHeightBehavior(
-                    textHeightBehavior: museTextHeightBehavior,
-                    child: TextField(
-                      key: const Key('chat-draft'),
-                      readOnly: state.inputReadOnly,
-                      controller: text,
-                      minLines: 1,
-                      maxLines: 5,
-                      textInputAction: TextInputAction.newline,
-                      style: MuseTypography.body.copyWith(
-                        fontSize: (15 * widget.factor).clamp(12.0, double.infinity).toDouble(),
-                        color: palette.ink,
+          if (widget.flat)
+            Container(
+              key: const Key('chat-composer-bar'),
+              color: palette.surface,
+              padding: const EdgeInsets.fromLTRB(2, 2, 2, 2),
+              child: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: text,
+                builder: (context, editing, _) {
+                  final (onPrimary, showContinue) = primary(editing);
+                  return Row(
+                    children: [
+                      if (widget.leading case final leading?) leading,
+                      IconButton(
+                        tooltip: '对话工具',
+                        onPressed: state.canOpenTools ? widget.onTools : null,
+                        constraints:
+                            const BoxConstraints(minWidth: 44, minHeight: 44),
+                        padding: EdgeInsets.zero,
+                        icon: Icon(Icons.auto_fix_high_outlined,
+                            size: 21, color: palette.ink3),
                       ),
-                      decoration: InputDecoration(
-                        hintText: '你要做什么？',
-                        filled: false,
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        disabledBorder: InputBorder.none,
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 4),
-                        hintStyle: MuseTypography.body.copyWith(color: palette.ink3),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                ValueListenableBuilder<TextEditingValue>(
-                  valueListenable: text,
-                  builder: (context, editing, _) {
-                    final showContinue = state.canContinueEmpty &&
-                        !text.isComposing &&
-                        editing.text.trim().isEmpty;
-                    final VoidCallback? onPrimary =
-                        switch (state.primaryAction) {
-                      ChatComposerPrimaryAction.stop => w.chat?.stop,
-                      ChatComposerPrimaryAction.send ||
-                      ChatComposerPrimaryAction.retryFirstReply =>
-                        text.isComposing ? null : sendConfirmedText,
-                      ChatComposerPrimaryAction.continueEmpty =>
-                        showContinue ? continueEmptyStory : null,
-                      ChatComposerPrimaryAction.disabled => null,
-                    };
-                    final sendActive = onPrimary != null;
-                    final pending = !state.generating &&
-                        (state.preparingTurn || state.busy);
-                    final flat = widget.flat;
-                    final background = state.canStop
-                        ? Color.alphaBlend(palette.danger.tint, palette.surface)
-                        : flat
-                            ? Colors.transparent
-                            : sendActive
-                                ? palette.ink
-                                : palette.surface2;
-                    final foreground = state.canStop
-                        ? palette.danger.mark
-                        : flat
-                            ? palette.dialogue
-                            : sendActive
-                                ? palette.canvas
-                                : palette.mutedOnSurface2;
-                    return Row(
-                      children: [
-                        IconButton(
-                          tooltip: '对话工具',
-                          onPressed: state.canOpenTools ? widget.onTools : null,
-                          constraints:
-                              const BoxConstraints(minWidth: 44, minHeight: 44),
-                          padding: EdgeInsets.zero,
-                          icon: Icon(
-                            Icons.format_list_bulleted,
-                            size: 19,
-                            color: palette.ink2,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        if (widget.activeModelRouteListenable case final routeListenable?)
-                          Flexible(
-                            flex: 3,
-                            child: ValueListenableBuilder<ChatActiveModelRoute>(
-                              valueListenable: routeListenable,
-                              builder: (context, route, _) =>
-                                  _modelPill(route.label, palette, state.canConfigure),
+                      Expanded(child: field),
+                      sendButton(onPrimary, showContinue),
+                    ],
+                  );
+                },
+              ),
+            )
+          else
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 8, 8, 6),
+              decoration: palette.cardDecoration(radius: 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  field,
+                  const SizedBox(height: 6),
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: text,
+                    builder: (context, editing, _) {
+                      final (onPrimary, showContinue) = primary(editing);
+                      return Row(
+                        children: [
+                          IconButton(
+                            tooltip: '对话工具',
+                            onPressed:
+                                state.canOpenTools ? widget.onTools : null,
+                            constraints: const BoxConstraints(
+                                minWidth: 44, minHeight: 44),
+                            padding: EdgeInsets.zero,
+                            icon: Icon(
+                              Icons.format_list_bulleted,
+                              size: 19,
+                              color: palette.ink2,
                             ),
-                          )
-                        else if (widget.modelLabel.isNotEmpty)
-                          Flexible(
-                            flex: 3,
-                            child: _modelPill(widget.modelLabel, palette, state.canConfigure),
-                          ),
-                        const Spacer(),
-                        if (showContinue) ...[
-                          TextButton(
-                            key: const Key('chat-continue-empty'),
-                            onPressed: continueEmptyStory,
-                            style: quietButton,
-                            child: const Text('继续'),
                           ),
                           const SizedBox(width: 4),
+                          if (widget.activeModelRouteListenable
+                              case final routeListenable?)
+                            Flexible(
+                              flex: 3,
+                              child:
+                                  ValueListenableBuilder<ChatActiveModelRoute>(
+                                valueListenable: routeListenable,
+                                builder: (context, route, _) => _modelPill(
+                                    route.label, palette, state.canConfigure),
+                              ),
+                            )
+                          else if (widget.modelLabel.isNotEmpty)
+                            Flexible(
+                              flex: 3,
+                              child: _modelPill(widget.modelLabel, palette,
+                                  state.canConfigure),
+                            ),
+                          const Spacer(),
+                          if (showContinue) ...[
+                            TextButton(
+                              key: const Key('chat-continue-empty'),
+                              onPressed: continueEmptyStory,
+                              style: quietButton,
+                              child: const Text('继续'),
+                            ),
+                            const SizedBox(width: 4),
+                          ],
+                          sendButton(onPrimary, showContinue),
                         ],
-                        SizedBox(
-                          width: 44,
-                          height: 44,
-                          child: IconButton(
-                            key: const Key('chat-send'),
-                            tooltip: state.canStop
-                                ? '停止生成'
-                                : text.isComposing
-                                    ? '请先确认输入法候选词'
-                                    : showContinue
-                                        ? '继续'
-                                        : state.pendingFirstGeneration
-                                            ? '重试角色回复'
-                                            : state.isPreview
-                                                ? '发送首句'
-                                                : '发送回应',
-                            onPressed: onPrimary,
-                            style: IconButton.styleFrom(
-                              padding: EdgeInsets.zero,
-                              minimumSize: const Size(44, 44),
-                              fixedSize: const Size(44, 44),
-                              visualDensity: VisualDensity.standard,
-                              backgroundColor: background,
-                              disabledBackgroundColor: widget.flat
-                                  ? Colors.transparent
-                                  : palette.surface2,
-                              foregroundColor: foreground,
-                              disabledForegroundColor: palette.mutedOnSurface2,
-                              shape: widget.flat
-                                  ? RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12))
-                                  : const CircleBorder(),
-                              animationDuration: motion,
-                              splashFactory: NoSplash.splashFactory,
-                              enableFeedback: false,
-                            ),
-                            icon: AnimatedSwitcher(
-                              duration: motion,
-                              child: pending
-                                  ? SizedBox(
-                                      key: const ValueKey('send-preparing'),
-                                      width: 18,
-                                      height: 18,
-                                      child: CircularProgressIndicator(
-                                        value: motion == Duration.zero ? 0.75 : null,
-                                        strokeWidth: 2,
-                                        color: palette.ink2,
-                                      ),
-                                    )
-                                  : state.canStop
-                                      ? const Icon(
-                                          Icons.stop_rounded,
-                                          key: ValueKey('send-stop'),
-                                          size: 18,
-                                        )
-                                      : Icon(
-                                          widget.flat
-                                              ? Icons.send_outlined
-                                              : Icons.arrow_upward_rounded,
-                                          key: const ValueKey('send-ready'),
-                                          size: widget.flat ? 22 : 18,
-                                        ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ],
+                      );
+                    },
+                  ),
+                ],
+              ),
             ),
-          ),
         ],
       ),
     );

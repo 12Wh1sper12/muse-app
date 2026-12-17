@@ -18,6 +18,7 @@ import 'chat_choices_view.dart';
 import 'chat_design.dart';
 import 'chat_feedback_notice.dart';
 import 'chat_frame_probe.dart';
+import 'chat_version_swipe.dart';
 
 class _MessageProseCache {
   _MessageProseCache(this.raw, this.streaming)
@@ -461,7 +462,16 @@ class _ChatReadingViewState extends State<ChatReadingView> {
           if (showActions) widget.actions(message),
         ],
       );
-      row = isStreaming ? SelectionContainer.disabled(child: turn) : turn;
+      row = isStreaming
+          ? SelectionContainer.disabled(child: turn)
+          : showActions
+              // A horizontal swipe switches versions, as the ‹ › arrows do.
+              ? ChatVersionSwipe(
+                  key: const Key('chat-swipe-versions'),
+                  controller: widget.workspace.chat!,
+                  message: message,
+                  child: turn)
+              : turn;
     } else {
       final characterName =
           state.names[message.characterId] ?? message.characterName ?? '角色';

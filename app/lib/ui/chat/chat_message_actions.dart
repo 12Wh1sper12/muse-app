@@ -14,13 +14,17 @@ class ChatMessageMenu extends StatelessWidget {
   final ChatMessage message;
   final VoidCallback onCopy, onEdit, onDelete;
 
+  /// A pencil beside the "…" that edits straight away.
+  final bool editButton;
+
   const ChatMessageMenu(
       {super.key,
       required this.workspace,
       required this.message,
       required this.onCopy,
       required this.onEdit,
-      required this.onDelete});
+      required this.onDelete,
+      this.editButton = false});
 
   @override
   Widget build(BuildContext context) {
@@ -34,7 +38,7 @@ class ChatMessageMenu extends StatelessWidget {
         final canEdit = chat.canInspectMessages;
         final canDelete = chat.state.canSend;
         final palette = MusePaletteTheme.of(context);
-        return PopupMenuButton<String>(
+        final menu = PopupMenuButton<String>(
           key: Key('message-menu-$id'),
           tooltip: '消息操作',
           icon: Icon(Icons.more_horiz, size: 18, color: palette.ink3),
@@ -75,6 +79,21 @@ class ChatMessageMenu extends StatelessWidget {
                 )),
           ],
         );
+        if (!editButton) return menu;
+        return Row(mainAxisSize: MainAxisSize.min, children: [
+          IconButton(
+            key: Key('msg-edit-button-$id'),
+            tooltip: '编辑消息',
+            onPressed: canEdit ? onEdit : null,
+            icon: Icon(Icons.edit_outlined, size: 17, color: palette.ink3),
+            style: IconButton.styleFrom(
+              minimumSize: const Size(44, 44),
+              visualDensity: VisualDensity.standard,
+              animationDuration: MuseMotion.resolve(context, MuseMotion.state),
+            ),
+          ),
+          menu,
+        ]);
       },
     );
   }
@@ -85,12 +104,9 @@ enum ChatReplyParts {
   /// Versions, 重写 and 继续写 in one row (under the reply).
   all,
 
-  /// The version switcher and the reply's status (under the reply, when
-  /// the writing actions sit above the composer).
+  /// The version switcher and the reply's status alone (the game chat keeps
+  /// 重写 and 继续写 in its composer menu).
   versions,
-
-  /// 重写 and 继续写 as quiet tags (above the composer).
-  writing,
 }
 
 class ChatReplyActions extends StatelessWidget {
@@ -130,69 +146,48 @@ class ChatReplyActions extends StatelessWidget {
             splashFactory: NoSplash.splashFactory,
           );
           const arrowTarget = BoxConstraints(minWidth: 44, minHeight: 44);
-          final showVersions = parts != ChatReplyParts.writing;
-          final showWriting = parts != ChatReplyParts.versions;
-          final tags = parts == ChatReplyParts.writing;
-          final writeButton = tags
-              ? TextButton.styleFrom(
-                  minimumSize: const Size(44, 36),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  foregroundColor: palette.ink2,
-                  backgroundColor: palette.dialogue.withValues(alpha: 0.08),
-                  disabledBackgroundColor: palette.ink.withValues(alpha: 0.03),
-                  textStyle: MuseTypography.caption,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8)),
-                  visualDensity: VisualDensity.standard,
-                  tapTargetSize: MaterialTapTargetSize.padded,
-                  animationDuration:
-                      MuseMotion.resolve(context, MuseMotion.state),
-                  splashFactory: NoSplash.splashFactory,
-                )
-              : button;
+          final showWriting = parts == ChatReplyParts.all;
           return Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
             children: [
-              if (showVersions) ...[
-                if (completion == MessageCompletion.truncated ||
-                    completion == MessageCompletion.truncatedUnverified)
-                  Text('已截断', style: caption),
-                if (completion == MessageCompletion.stopped)
-                  Text('已停止', style: caption),
-                Row(mainAxisSize: MainAxisSize.min, children: [
-                  IconButton(
-                      tooltip: '上一个回复版本',
-                      constraints: arrowTarget,
-                      color: palette.ink2,
-                      icon: const Icon(Icons.chevron_left, size: 18),
-                      onPressed: state.canSwipeLeft(message)
-                          ? () => chat.swipeLeft(message)
-                          : null),
-                  Semantics(
-                      liveRegion: true,
-                      label: '版本 ${version.index + 1} / ${version.count}',
-                      child: Text(
-                        '${version.index + 1}/${version.count}',
-                        style:
-                            MuseTypography.caption.copyWith(color: palette.ink2),
-                      )),
-                  IconButton(
-                      tooltip: '下一个回复版本',
-                      constraints: arrowTarget,
-                      color: palette.ink2,
-                      icon: const Icon(Icons.chevron_right, size: 18),
-                      onPressed: state.canSwipeRight(message)
-                          ? () => chat.swipeRight(message)
-                          : null),
-                ]),
-              ],
+              if (completion == MessageCompletion.truncated ||
+                  completion == MessageCompletion.truncatedUnverified)
+                Text('已截断', style: caption),
+              if (completion == MessageCompletion.stopped)
+                Text('已停止', style: caption),
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(
+                    tooltip: '上一个回复版本',
+                    constraints: arrowTarget,
+                    color: palette.ink2,
+                    icon: const Icon(Icons.chevron_left, size: 18),
+                    onPressed: state.canSwipeLeft(message)
+                        ? () => chat.swipeLeft(message)
+                        : null),
+                Semantics(
+                    liveRegion: true,
+                    label: '版本 ${version.index + 1} / ${version.count}',
+                    child: Text(
+                      '${version.index + 1}/${version.count}',
+                      style:
+                          MuseTypography.caption.copyWith(color: palette.ink2),
+                    )),
+                IconButton(
+                    tooltip: '下一个回复版本',
+                    constraints: arrowTarget,
+                    color: palette.ink2,
+                    icon: const Icon(Icons.chevron_right, size: 18),
+                    onPressed: state.canSwipeRight(message)
+                        ? () => chat.swipeRight(message)
+                        : null),
+              ]),
               if (showWriting) ...[
                 Tooltip(
                     message: '重写',
                     child: TextButton(
                         key: const Key('msg-regenerate'),
-                        style: writeButton,
+                        style: button,
                         onPressed:
                             enabled ? () => chat.regenerate(message) : null,
                         child: const Text('重写'))),
@@ -200,7 +195,7 @@ class ChatReplyActions extends StatelessWidget {
                   Tooltip(
                       message: '续写',
                       child: TextButton(
-                          style: writeButton,
+                          style: button,
                           onPressed: enabled
                               ? () => chat.resumePartialReply(message)
                               : null,
@@ -210,7 +205,7 @@ class ChatReplyActions extends StatelessWidget {
                       message: '接着这条往下写',
                       child: TextButton(
                           key: const Key('msg-continue'),
-                          style: writeButton,
+                          style: button,
                           onPressed: enabled
                               ? () => chat.continueMessage(message)
                               : null,

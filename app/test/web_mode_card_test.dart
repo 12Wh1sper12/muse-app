@@ -1,10 +1,12 @@
 // Web mode 1b: a card's web switches are saved as a new revision, and only
 // hosts the card names can be allowed. Test data is written for these tests.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -137,6 +139,18 @@ void main() {
     }
   }
 
+  /// Pumps until [done] holds; slow runners need more than [settle].
+  Future<void> until(WidgetTester t, FutureOr<bool> Function() done) async {
+    for (var i = 0; i < 300 && !await done(); i++) {
+      await t.pump(const Duration(milliseconds: 30));
+      await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)));
+    }
+  }
+
+  Future<WebCardSettings> savedSettings(WidgetTester t, String id) async =>
+      readWebCardSettings((await t.runAsync(() => api.getCard(id)))!);
+
   Future<void> tap(WidgetTester t, Finder target) async {
     if (target.evaluate().isEmpty) {
       await t.scrollUntilVisible(target, 200,
@@ -183,6 +197,7 @@ void main() {
     expect(t.widget<Switch>(switchIn('web-mode-enabled')).value, isFalse);
     await tap(t, switchIn('web-mode-enabled'));
     await tap(t, find.byKey(const Key('confirm-roster-import')));
+    await until(t, () => popped != null);
     expect(popped, isNotNull);
     final card = await t.runAsync(() => api.getCard(popped!));
     expect(readWebCardSettings(card!), const WebCardSettings(enabled: true));
@@ -222,31 +237,34 @@ void main() {
         findsOneWidget);
     await t.tap(find.byKey(const Key('web-hosts-allow')));
     await settle(t);
-    final card = await t.runAsync(() => api.getCard(id));
-    expect(
-        readWebCardSettings(card!),
-        const WebCardSettings(
-            enabled: true,
-            network: true,
-            hosts: ['files.example-cdn.net', 'testingcf.jsdelivr.net']));
+    const allowed = WebCardSettings(
+        enabled: true,
+        network: true,
+        hosts: ['files.example-cdn.net', 'testingcf.jsdelivr.net']);
+    await until(t, () async => await savedSettings(t, id) == allowed);
+    final settings = await savedSettings(t, id);
+    expect(settings, allowed);
 
     // A page fetched something; the author then changed it.
-    final settings = readWebCardSettings(card);
     final page = await t.runAsync(() => debugWebModeEnvironment!.openPage(
         cardId: id, settings: settings, source: '', viewportHeight: 600));
     await t.runAsync(() =>
         page!.server.respond('GET', 'https://files.example-cdn.net/a.js'));
     version = 2;
     await tap(t, find.byKey(const Key('web-mode-check-updates')));
+    await until(t, () => find.text('有更新').evaluate().isNotEmpty);
     expect(find.text('有更新'), findsOneWidget);
     await t.tap(find.byKey(const Key('web-updates-use')));
     await settle(t);
-    final again = await t.runAsync(() =>
-        page!.server.respond('GET', 'https://files.example-cdn.net/a.js'));
-    expect(again!.body, [2]);
+    Future<List<int>?> fetched() async => (await t.runAsync(() =>
+            page!.server.respond('GET', 'https://files.example-cdn.net/a.js')))
+        ?.body;
+    await until(t, () async => listEquals(await fetched(), [2]));
+    expect(await fetched(), [2]);
 
     await tap(t, switchIn('web-mode-network'));
-    expect(readWebCardSettings((await t.runAsync(() => api.getCard(id)))!),
-        const WebCardSettings(enabled: true));
+    await until(t,
+        () async => await savedSettings(t, id) == const WebCardSettings(enabled: true));
+    expect(await savedSettings(t, id), const WebCardSettings(enabled: true));
   });
 }

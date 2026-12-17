@@ -639,9 +639,11 @@ class _ChatReadingViewState extends State<ChatReadingView> {
     // dialogue, a blank line's worth between paragraphs.
     final style = widget.look == ChatReadingLook.portrait
         ? reading.copyWith(
+            fontSize: 15,
+            height: 1.6,
             cjkNoItalic: false,
             dialogueWeight: FontWeight.w600,
-            paragraphSpacingEm: 1.0,
+            paragraphSpacingEm: 0.8,
           )
         : reading;
     final isPreview = w.isPreview;
@@ -659,7 +661,9 @@ class _ChatReadingViewState extends State<ChatReadingView> {
     final width = MediaQuery.sizeOf(context).width;
     final horizontal = width > MuseSpacing.maxReadingWidth + 48
         ? (width - MuseSpacing.maxReadingWidth) / 2
-        : MuseSpacing.pageHorizontal(width);
+        : widget.look == ChatReadingLook.portrait
+            ? 14.0
+            : MuseSpacing.pageHorizontal(width);
     final showPreparing = preparing && state?.streamingIndex == null;
     final footer = [
       if (state != null && showPreparing)
@@ -838,12 +842,12 @@ class _Paragraph extends StatelessWidget {
       );
 }
 
-const _portraitTurnGap = 22.0;
+const _portraitTurnGap = 16.0;
 
 /// One turn in the portrait look: the speaker's portrait on the left; the
 /// name (and the message menu) over the prose in the column beside it.
 class _PortraitTurn extends StatelessWidget {
-  static const portraitWidth = 40.0, portraitHeight = 52.0, gap = 12.0;
+  static const portraitWidth = 34.0, portraitHeight = 44.0, gap = 10.0;
 
   final String name;
   final bool user;
@@ -907,15 +911,15 @@ class _PortraitTurn extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textHeightBehavior: museTextHeightBehavior,
-                        style: MuseTypography.style(16, 1.3, FontWeight.w700)
-                            .copyWith(color: palette.ink, letterSpacing: 0.5),
+                        style: MuseTypography.style(15, 1.3, FontWeight.w700)
+                            .copyWith(color: palette.ink, letterSpacing: 0.3),
                       ),
                     ),
                     if (trailing != null) trailing!,
                   ],
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 2),
               ...children,
             ],
           ),

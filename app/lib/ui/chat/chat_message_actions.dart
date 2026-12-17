@@ -14,13 +14,18 @@ class ChatMessageMenu extends StatelessWidget {
   final ChatMessage message;
   final VoidCallback onCopy, onEdit, onDelete;
 
+  /// A pencil beside the "…" that edits straight away (the menu then keeps
+  /// 复制 and 删除, as SillyTavern's does).
+  final bool editButton;
+
   const ChatMessageMenu(
       {super.key,
       required this.workspace,
       required this.message,
       required this.onCopy,
       required this.onEdit,
-      required this.onDelete});
+      required this.onDelete,
+      this.editButton = false});
 
   @override
   Widget build(BuildContext context) {
@@ -34,7 +39,7 @@ class ChatMessageMenu extends StatelessWidget {
         final canEdit = chat.canInspectMessages;
         final canDelete = chat.state.canSend;
         final palette = MusePaletteTheme.of(context);
-        return PopupMenuButton<String>(
+        final menu = PopupMenuButton<String>(
           key: Key('message-menu-$id'),
           tooltip: '消息操作',
           icon: Icon(Icons.more_horiz, size: 18, color: palette.ink3),
@@ -60,11 +65,12 @@ class ChatMessageMenu extends StatelessWidget {
                 key: Key('msg-copy-$id'),
                 value: 'copy',
                 child: const Text('复制')),
-            PopupMenuItem(
-                key: Key('msg-edit-$id'),
-                value: 'edit',
-                enabled: canEdit,
-                child: const Text('编辑消息')),
+            if (!editButton)
+              PopupMenuItem(
+                  key: Key('msg-edit-$id'),
+                  value: 'edit',
+                  enabled: canEdit,
+                  child: const Text('编辑消息')),
             PopupMenuItem(
                 key: Key('msg-delete-$id'),
                 value: 'delete',
@@ -75,16 +81,45 @@ class ChatMessageMenu extends StatelessWidget {
                 )),
           ],
         );
+        if (!editButton) return menu;
+        return Row(mainAxisSize: MainAxisSize.min, children: [
+          IconButton(
+            key: Key('msg-edit-button-$id'),
+            tooltip: '编辑消息',
+            onPressed: canEdit ? onEdit : null,
+            icon: Icon(Icons.edit_outlined, size: 17, color: palette.ink3),
+            style: IconButton.styleFrom(
+              minimumSize: const Size(44, 44),
+              visualDensity: VisualDensity.standard,
+              animationDuration: MuseMotion.resolve(context, MuseMotion.state),
+            ),
+          ),
+          menu,
+        ]);
       },
     );
   }
 }
 
+/// Which of the latest reply's actions a [ChatReplyActions] shows.
+enum ChatReplyParts {
+  /// Versions, 重写 and 继续写 in one row (under the reply).
+  all,
+
+  /// The version switcher and the reply's status alone (the game chat keeps
+  /// 重写 and 继续写 in its composer menu).
+  versions,
+}
+
 class ChatReplyActions extends StatelessWidget {
   final ChatWorkspace workspace;
   final ChatMessage message;
+  final ChatReplyParts parts;
   const ChatReplyActions(
-      {super.key, required this.workspace, required this.message});
+      {super.key,
+      required this.workspace,
+      required this.message,
+      this.parts = ChatReplyParts.all});
 
   @override
   Widget build(BuildContext context) => WorkspaceSelector(
@@ -113,6 +148,7 @@ class ChatReplyActions extends StatelessWidget {
             splashFactory: NoSplash.splashFactory,
           );
           const arrowTarget = BoxConstraints(minWidth: 44, minHeight: 44);
+          final showWriting = parts == ChatReplyParts.all;
           return Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
@@ -136,7 +172,8 @@ class ChatReplyActions extends StatelessWidget {
                     label: '版本 ${version.index + 1} / ${version.count}',
                     child: Text(
                       '${version.index + 1}/${version.count}',
-                      style: MuseTypography.caption.copyWith(color: palette.ink2),
+                      style:
+                          MuseTypography.caption.copyWith(color: palette.ink2),
                     )),
                 IconButton(
                     tooltip: '下一个回复版本',
@@ -147,33 +184,35 @@ class ChatReplyActions extends StatelessWidget {
                         ? () => chat.swipeRight(message)
                         : null),
               ]),
-              Tooltip(
-                  message: '重写',
-                  child: TextButton(
-                      key: const Key('msg-regenerate'),
-                      style: button,
-                      onPressed:
-                          enabled ? () => chat.regenerate(message) : null,
-                      child: const Text('重写'))),
-              if (completion == MessageCompletion.truncated)
+              if (showWriting) ...[
                 Tooltip(
-                    message: '续写',
+                    message: '重写',
                     child: TextButton(
+                        key: const Key('msg-regenerate'),
                         style: button,
-                        onPressed: enabled
-                            ? () => chat.resumePartialReply(message)
-                            : null,
-                        child: const Text('续写')))
-              else
-                Tooltip(
-                    message: '接着这条往下写',
-                    child: TextButton(
-                        key: const Key('msg-continue'),
-                        style: button,
-                        onPressed: enabled
-                            ? () => chat.continueMessage(message)
-                            : null,
-                        child: const Text('继续写'))),
+                        onPressed:
+                            enabled ? () => chat.regenerate(message) : null,
+                        child: const Text('重写'))),
+                if (completion == MessageCompletion.truncated)
+                  Tooltip(
+                      message: '续写',
+                      child: TextButton(
+                          style: button,
+                          onPressed: enabled
+                              ? () => chat.resumePartialReply(message)
+                              : null,
+                          child: const Text('续写')))
+                else
+                  Tooltip(
+                      message: '接着这条往下写',
+                      child: TextButton(
+                          key: const Key('msg-continue'),
+                          style: button,
+                          onPressed: enabled
+                              ? () => chat.continueMessage(message)
+                              : null,
+                          child: const Text('继续写'))),
+              ],
             ],
           );
         },

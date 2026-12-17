@@ -1,4 +1,5 @@
 // 游戏模式（阶段 5）：副本页、新故事线、从角色库添加角色、主持席位。
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart' show Value;
@@ -11,6 +12,7 @@ import 'package:muse_app/application/game_rules.dart';
 import 'package:muse_app/application/chat_workspace.dart';
 import 'package:muse_app/application/game_workspace.dart';
 import 'package:muse_app/application/greeting_preview.dart';
+import 'package:muse_app/application/web_mode.dart';
 import 'package:muse_app/core/card_art.dart';
 import 'package:muse_app/core/chat/message_version_history.dart';
 import 'package:muse_app/core/db/app_database.dart';
@@ -22,7 +24,8 @@ import 'package:muse_app/ui/game/game_chat_page.dart';
 import 'package:muse_app/ui/game/game_page.dart';
 import 'package:muse_app/ui/library/library_navigation.dart';
 import 'package:muse_app/ui/theme/muse_tokens.dart';
-import 'package:muse_app/ui/theme/muse_shell_tokens.dart';
+import 'package:muse_app/ui/web/web_mode_host.dart';
+import 'package:muse_app/ui/web/web_view_host.dart';
 
 class _MemoryKeys implements KeyStoreBackend {
   final values = <String, String>{};
@@ -538,11 +541,48 @@ void main() {
       expect(find.byType(GameChatPage), findsOneWidget);
       expect(find.text('起雾'), findsWidgets);
       expect(find.text('雾港 · 林砚、阿澄与你'), findsOneWidget);
-      // The messages are drawn in the game palette, like the shell.
+      // The messages are drawn in the chat page's own palette, in the
+      // portrait (SillyTavern) layout.
       final reader = find.byType(ChatReadingView);
       expect(t.widget<ChatReadingView>(reader).pagePalette, isTrue);
+      expect(t.widget<ChatReadingView>(reader).look, ChatReadingLook.portrait);
       expect(Theme.of(t.element(reader)).extension<MusePaletteTheme>()?.canvas,
-          MuseShellPalette.game.canvas);
+          GameChatPage.palette.canvas);
+      // 重写 / 继续写 for the latest reply live in the composer's ☰ menu,
+      // not on the page.
+      for (final key in const ['msg-regenerate', 'msg-continue']) {
+        expect(find.byKey(Key(key)), findsNothing);
+      }
+      // The ☰ menu follows SillyTavern's options menu, top to bottom.
+      await tap(t, find.byKey(const Key('game-chat-options')));
+      final rows = [
+        'game-chat-close',
+        'game-chat-options-notes',
+        'game-chat-options-story-lines',
+        'msg-regenerate',
+        'msg-continue',
+      ];
+      final tops = [
+        for (final key in rows) t.getTopLeft(find.byKey(Key(key))).dy,
+      ];
+      expect([...tops]..sort(), tops);
+      // 管理故事线 opens the story lines.
+      await tap(t, find.byKey(const Key('game-chat-options-story-lines')));
+      final create = find.byKey(const Key('story-line-create'));
+      expect(create, findsOneWidget);
+      Navigator.of(t.element(create)).pop();
+      await settle(t);
+      expect(create, findsNothing);
+      // The reply's byline has a pencil beside its "…"; the "…" keeps
+      // 复制 and 删除, as SillyTavern's does.
+      final pencil = find.byTooltip('编辑消息');
+      expect(pencil, findsWidgets);
+      await tap(t, find.byTooltip('消息操作').last);
+      expect(find.text('复制'), findsOneWidget);
+      expect(find.text('删除消息'), findsOneWidget);
+      expect(find.text('编辑消息'), findsNothing);
+      await t.tapAt(const Offset(10, 10));
+      await settle(t);
 
       // 幕后: the secret is shown to the player, directives are saved.
       await tap(t, find.byKey(const Key('game-chat-backstage')));
@@ -570,6 +610,96 @@ void main() {
       await settle(t, rounds: 20);
       expect(find.byType(GameChatPage), findsNothing);
       expect(find.byKey(const Key('game-page')), findsOneWidget);
+    });
+
+    testWidgets('a swipe on the latest reply switches its version',
+        (t) async {
+      final line = await t.runAsync(() async {
+        final game = GameWorkspaceController(api: api, gameId: gameId);
+        await game.addFromLibrary(linYan);
+        final member = game.snapshot!.members.single.id;
+        final versions = [
+          GameChatOpening.firstMes('灯亮了。'),
+          GameChatOpening.custom('灯又灭了。'),
+        ];
+        final id = await game.createStoryLine(
+          memberIds: [member],
+          name: '起雾',
+          opening: versions.first,
+          openingVersions: versions,
+          openingCardId: member,
+        );
+        game.dispose();
+        return id;
+      });
+      await pumpGame(t, realChat: true);
+      await tap(t, find.byKey(Key('game-story-line-$line')));
+      await settle(t, rounds: 40);
+      expect(find.text('1/2'), findsOneWidget);
+      final reply = find.byKey(const Key('chat-swipe-versions'));
+      expect(reply, findsOneWidget);
+      await t.fling(reply, const Offset(-300, 0), 1000);
+      await settle(t, rounds: 20);
+      expect(find.text('2/2'), findsOneWidget);
+      expect(find.textContaining('灯又灭了。', findRichText: true), findsWidgets);
+      await t.fling(reply, const Offset(300, 0), 1000);
+      await settle(t, rounds: 20);
+      expect(find.text('1/2'), findsOneWidget);
+    });
+
+    testWidgets('a card with web mode on shows its page in the game chat',
+        (t) async {
+      final views = <WebViewSpec>[];
+      debugWebViewBuilder = (context, spec) {
+        views.add(spec);
+        return const SizedBox(key: Key('fake-web-view'), height: 80);
+      };
+      debugWebModeEnvironment = WebModeEnvironment(
+        loadManifestText: () async => '{"libraries": []}',
+        loadLibrary: (_) async => Uint8List(0),
+        cacheRoot: () async => null,
+        originStyle: WebOriginStyle.https,
+      );
+      addTearDown(() {
+        debugWebViewBuilder = null;
+        debugWebModeEnvironment = null;
+      });
+      const page = '```html\n<html><body>状态栏</body></html>\n```';
+      final line = await t.runAsync(() async {
+        final webCard = (await api.createCard({
+          'name': '面板',
+          'first_mes': page,
+          'extensions': {
+            'muse': {
+              'web': const WebCardSettings(enabled: true).toJson(),
+            },
+          },
+        }))['id'] as String;
+        final plainCard = (await api.createCard(
+            {'name': '旁观', 'first_mes': page}))['id'] as String;
+        final game = GameWorkspaceController(api: api, gameId: gameId);
+        await game.addFromLibrary(webCard);
+        await game.addFromLibrary(plainCard);
+        final members = game.snapshot!.members;
+        final id = await game.createStoryLine(
+          memberIds: [for (final m in members) m.id],
+          name: '面板线',
+          opening: GameChatOpening.firstMes(page),
+          openingCardId:
+              members.singleWhere((m) => m.sourceCardId == webCard).id,
+        );
+        game.dispose();
+        return id;
+      });
+      await pumpGame(t, realChat: true);
+      await tap(t, find.byKey(Key('game-story-line-$line')));
+      await settle(t, rounds: 40);
+      expect(find.byType(GameChatPage), findsOneWidget);
+      expect(find.byKey(const Key('fake-web-view')), findsOneWidget);
+      expect(views.single.entryUrl, endsWith('.muse.invalid/index.html'));
+      final entry =
+          await t.runAsync(() => views.single.respond('GET', views.single.entryUrl));
+      expect(utf8.decode(entry!.body), contains('状态栏'));
     });
 
     testWidgets('玩法 is set from the 副本 page', (t) async {

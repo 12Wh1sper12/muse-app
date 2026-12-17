@@ -4,11 +4,14 @@ import 'package:flutter/material.dart';
 
 import '../../api.dart';
 import '../../application/character_detail.dart';
+import '../../application/web_mode.dart' show WebCardCacheTools, WebUpdateState;
 import '../characters/character_editor_page.dart';
 import '../theme/muse_shell_tokens.dart';
 import 'card_portrait.dart';
 import 'multi_character_panel.dart';
 import 'regex_scripts_panel.dart';
+import 'web_mode_panel.dart';
+import '../web/web_mode_host.dart' show currentWebModeEnvironment;
 
 /// A library card: its art, the text that drives the character, and the
 /// multi-character mark. Editing the fields uses the existing editor.
@@ -93,6 +96,75 @@ class _RosterDetailPageState extends State<RosterDetailPage> {
       await _controller.setRegexScriptEnabled(script, enabled);
     } catch (_) {
       if (mounted) _say('没能保存，请重试。');
+    }
+  }
+
+  Future<void> _setWeb(WebCardSettings settings) async {
+    try {
+      await _controller.setWebSettings(settings);
+    } catch (_) {
+      if (mounted) _say('没能保存，请重试。');
+    }
+  }
+
+  WebCardCacheTools _webCache() => WebCardCacheTools(
+      currentWebModeEnvironment(), widget.cardId, _controller.webSettings);
+
+  Future<void> _checkWebUpdates() async {
+    if (_controller.busy) return;
+    _say('正在检查…');
+    try {
+      final tools = _webCache();
+      final updates = await tools.checkUpdates();
+      if (!mounted) return;
+      final changed =
+          updates.where((u) => u.state == WebUpdateState.changed).length;
+      final failed =
+          updates.where((u) => u.state == WebUpdateState.failed).length;
+      if (updates.isEmpty) {
+        _say('还没有下载过这张卡的资源。');
+        return;
+      }
+      if (changed == 0) {
+        _say(failed == 0 ? '都是最新的。' : '没有变化；$failed 个没能检查，稍后再试。');
+        return;
+      }
+      final use = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('有更新'),
+          content: Text('$changed 个资源和存下的不一样了。卡作者可能改了网页，'
+              '换成新的以后，正在玩的故事线里网页也会跟着变。'
+              '${failed == 0 ? '' : '另有 $failed 个没能检查。'}'),
+          actions: [
+            TextButton(
+                key: const Key('web-updates-keep'),
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('先不换')),
+            TextButton(
+                key: const Key('web-updates-use'),
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text('换成新的')),
+          ],
+        ),
+      );
+      if (use == true) {
+        await tools.applyUpdates();
+        if (mounted) _say('已换成新的，重新打开聊天后生效。');
+      } else {
+        await tools.discardUpdates();
+      }
+    } catch (_) {
+      if (mounted) _say('没能检查更新，请重试。');
+    }
+  }
+
+  Future<void> _clearWebCache() async {
+    try {
+      await _webCache().clear();
+      if (mounted) _say('已清除，下次打开网页时重新下载。');
+    } catch (_) {
+      if (mounted) _say('没能清除，请重试。');
     }
   }
 
@@ -313,6 +385,20 @@ class _RosterDetailPageState extends State<RosterDetailPage> {
                       scripts: _controller.regexScripts,
                       editable: true,
                       onToggle: _controller.busy ? null : _toggleRegex,
+                    ),
+                  ],
+                  if (_controller.webSignals case final signals?
+                      when signals.isFrontEnd ||
+                          _controller.webSettings.enabled) ...[
+                    const SizedBox(height: 24),
+                    WebModePanel(
+                      key: const Key('roster-detail-web'),
+                      signals: signals,
+                      settings: _controller.webSettings,
+                      detail: true,
+                      onChanged: _controller.busy ? null : _setWeb,
+                      onCheckUpdates: _checkWebUpdates,
+                      onClearCache: _clearWebCache,
                     ),
                   ],
                   const SizedBox(height: 10),

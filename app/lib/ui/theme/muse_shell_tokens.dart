@@ -93,6 +93,26 @@ class MuseShellPalette {
     scrim: Color(0x59000000),
   );
 
+  /// 游戏聊天配色: the game chat page (story text on warm ink), after
+  /// SillyTavern's reading page: one amber accent for dialogue and the
+  /// primary action, grey for narration.
+  static const gameChat = MuseShellPalette(
+    canvas: Color(0xFF1B1815),
+    sheet: Color(0xF5241F1A),
+    glass: Color(0xDB1E1A16),
+    glassBlur: 18,
+    ink: Color(0xFFECE5DA),
+    ink2: Color(0xFFA89E90),
+    ink3: Color(0xFF8F8577),
+    accent: Color(0xFFF2B46C),
+    accentPressed: Color(0xFFFFCB8F),
+    onAccent: Color(0xFF21170C),
+    accentTint: Color(0x1FF2B46C),
+    danger: Color(0xFFFF8A7A),
+    hairline: Color(0x17ECE5DA),
+    scrim: Color(0x59000000),
+  );
+
   /// 角色库配色: warm off-white text on graphite, verdigris accent. Used by
   /// the 角色 tab (character library) of the new home.
   static const library = MuseShellPalette(

@@ -28,6 +28,7 @@ import 'core/agent_binding.dart';
 import 'core/card_art.dart';
 import 'core/cards.dart';
 import 'core/multi_character.dart';
+import 'core/web/web_card.dart';
 import 'core/regex.dart';
 import 'core/persona.dart';
 import 'core/services/persona_store.dart' as persona_store;
@@ -63,6 +64,7 @@ import 'core/turn_snapshot.dart';
 import 'core/turn_model_snapshot.dart';
 import 'core/chat/strict_turn_models.dart';
 import 'core/effective_history.dart';
+import 'core/state_snapshot.dart';
 import 'core/manuscript.dart';
 import 'core/writing.dart';
 import 'core/writing_agent.dart';
@@ -80,6 +82,13 @@ export 'api/chat_contract.dart';
 export 'api/library_contract.dart';
 export 'core/multi_character.dart';
 export 'core/persona.dart';
+export 'core/web/web_card.dart'
+    show
+        WebCardSettings,
+        WebCardSignals,
+        readWebCardSettings,
+        readWebCardSignals,
+        cardResourceHosts;
 export 'core/regex.dart'
     show CardRegexScript, RegexLayer, describeCardRegexScripts;
 export 'api/resource_lock.dart' show ResourceWriteLock, resourceWriteLockPath;

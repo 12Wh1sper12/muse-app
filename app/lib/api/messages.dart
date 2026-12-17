@@ -104,7 +104,8 @@ extension ApiMessages on ApiClient {
         }
         final provenance = row?.provenance;
         if (provenance == null) return null;
-        return Trace.fromJson(jsonDecode(provenance) as Map<String, dynamic>);
+        final data = provenanceWithoutSnapshot(provenance);
+        return data == null ? null : Trace.fromJson(data);
       });
 
   Future<void> editMessage(String sid, String mid, String content) =>

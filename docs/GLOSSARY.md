@@ -27,6 +27,9 @@
 | 多角色卡 | `MultiCharacterMark`（`core/multi_character.dart`） | 卡片 JSON 的 `extensions.muse.multi_character`（bool）与 `seat` | 一张卡里写了好几个角色（世界卡、旁白卡、群像卡）。导入时按规则初筛并预选，用户可改；拆分留给导演（阶段 6） |
 | 主持 / 普通角色 | `CardSeat.host` / `CardSeat.member`；副本里的 `NovelMember.isHost` | `extensions.muse.seat` | 多角色卡在副本里的位置：主持负责旁白和配角，普通角色只演自己。一个副本最多一个主持：已有主持时再加进来的多角色卡按普通角色坐，在副本页换主持只改副本里的复制品。群聊里：主持的提示列出由其他 Agent 扮演的角色（`hostSeatPrompt`），自然发言时没人被点名就由主持先说、手动发言默认主持（`planSpeakers(hostId:)`），导演回合上下文写明谁是主持（`directorCastBlockFor`）。内置的旁白 / GM 模板也坐主持 |
 | 游戏聊天页 / 幕后 | `GameChatPage`、`GameBackstageSheet`（`ui/game/`）；`GameBackstageController`（`application/game_backstage.dart`） | 导演指令存在 `runtime.director.author_notes`；其余读自导演运行时、`actor_state` 列和角色卡的 `private` | 游戏模式的聊天页是对话流（群聊）。幕后是导演视角：导演开关、导演指令、导演的安排（地点、事件、局面、计划）、角色心事（秘密、状态、被怀疑、已揭示的真相与知情者）。只给玩家看，不进角色提示 |
+| 网页模式 / 前端卡 | `WebCardSettings`、`WebCardSignals`（`core/web/web_card.dart`） | 卡片 JSON 的 `extensions.muse.web`：`enabled`、`network`、`hosts`、`interactive` | 前端卡是带网页（显示层正则换出的整页 HTML）或酒馆助手脚本的卡。每张卡单独打开网页模式；页面在隔离容器里跑，默认断网。“允许联网资源”只放行卡里出现过的域名（`hosts`），只许 GET |
+| 网页块 | `BlockKind.web`（`core/chat/narrative_parser.dart`） | 不存储，渲染时解析 | 消息里一个已闭合、内容是完整网页（有 `<html>`、`<head>` 或 `<body>`）的代码块 |
+| 状态快照 / 这一层的状态 | `stateSnapshotOf`、`stateSnapshotAt`（`core/state_snapshot.dart`） | 消息 `provenance` 的 `state_snapshot`：提交后 `actor_state` 列的原文 | 每条消息的每个版本存一份它之后的状态。重新生成、滑版本、删消息后，状态跟着有效历史的最后一条走；某一层的状态是这条消息的快照，没有就往前找最近一条 |
 | 发言方式 | `speakerStrategy`（`gameSpeakerStrategies`，`application/game_workspace.dart`） | `conversations.speaker_strategy` | 群聊每轮谁说：自然（`natural`，副本群聊的默认）、轮流、全员、手动。单人故事线固定为手动 |
 | 正则脚本 | `CardRegexScript`（`core/regex.dart`） | 卡片 JSON 的 `extensions.regex_scripts`（旧卡在顶层 `regex_scripts`） | 酒馆的 regex 扩展。三层：改写保存的原文、只改发给模型的内容（`promptOnly`）、只改显示（`markdownOnly`）。导入后默认生效，在角色详情里逐条关掉 |
 | HTML 面板 | `BlockKind.panel`、`PanelNode`（`core/chat/html_panel.dart`） | 不落库，按消息原文现解析 | 消息里卡片要求的状态栏、表格、折叠块，画成原生卡片；不跑脚本 |
@@ -54,7 +57,10 @@
 | 产品用语 | 代码名 | 说明 |
 | --- | --- | --- |
 | 书配色 | `MuseShellPalette.book` | 写作模式的聊天壳与写作栏 |
-| 游戏配色 | `MuseShellPalette.game` | 游戏模式的聊天壳与游戏栏 |
+| 游戏配色 | `MuseShellPalette.game` | 游戏模式的副本页与游戏栏 |
+| 游戏聊天配色 | `MuseShellPalette.gameChat` | 游戏聊天页（暖墨底、琥珀色对白），其它页面还没跟着换 |
+| 头像栏排版 | `ChatReadingLook.portrait`（`ui/chat/chat_reading_view.dart`） | 游戏聊天页照酒馆的排法：没有气泡和竖线，左边一栏竖长小头像，名字和正文对齐在旁边一栏；旁白斜体灰、对白琥珀色加粗；照酒馆把操作收起来：输入栏左边的 ☰ 菜单按酒馆的分组和顺序放关闭聊天、作者注、管理故事线、重写/继续写，最后一条回复右侧 ‹ › 切版本（也能左右滑，`ChatVersionSwipe`），每条消息右上角铅笔（编辑）和“…”（复制、删除）；输入栏是一整条扁平底（`ChatComposer.flat`） |
+| 网页块收起 | `WebRuntime.fold`、`web_block_view.dart` 里的收起条 | 没在运行的网页块只显示一条「网页界面 · 源码 · 展开」；玩家点「收起」的网页不再自动运行，点「展开」才重开 |
 | 角色库配色 | `MuseShellPalette.library` | 角色栏、角色详情与导入页 |
 
 新配色目前只有深色。页面经 `MuseShellScope` 套上配色和对应的 Material 主题，推入的新页面用 `museShellRoute` 带上打开它的那一栏的配色。

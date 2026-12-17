@@ -49,6 +49,9 @@ class ChatAvatar extends StatelessWidget {
   final bool secondary;
   final String? cardId, avatarPath;
   final double size;
+
+  /// A rounded-rectangle portrait [size] wide and [height] tall.
+  final double? height, radius;
   const ChatAvatar(
     this.name, {
     super.key,
@@ -56,6 +59,8 @@ class ChatAvatar extends StatelessWidget {
     this.cardId,
     this.avatarPath,
     this.size = 36,
+    this.height,
+    this.radius,
   });
 
   @override
@@ -66,6 +71,8 @@ class ChatAvatar extends StatelessWidget {
       name: name,
       file: path != null && path.isNotEmpty ? File(path) : null,
       size: size,
+      height: height,
+      radius: radius,
     );
   }
 }

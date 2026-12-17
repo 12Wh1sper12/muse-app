@@ -57,9 +57,19 @@ final _matchMacro = RegExp(r'\{\{match\}\}', caseSensitive: false);
 final _groupRef = RegExp(r'\$(\d+)|\$<([^>]+)>');
 
 const _maxPattern = 4096;
-const _maxReplacement = 4096;
-const _maxInput = 128 * 1024;
-const _maxOutput = 256 * 1024;
+
+/// Size limits for one script run. The saved text and the prompt keep the
+/// tight limits; text that is only shown may be much larger, because front-end
+/// cards replace a tag with a whole web page (tens to a couple of hundred KB).
+class _Limits {
+  final int replacement;
+  final int input;
+  final int output;
+  const _Limits(this.replacement, this.input, this.output);
+}
+
+const _defaultLimits = _Limits(4096, 128 * 1024, 256 * 1024);
+const _displayLimits = _Limits(512 * 1024, 512 * 1024, 1024 * 1024);
 
 /// 按层串行应用正则脚本。
 ///
@@ -77,13 +87,16 @@ String applyRegexScripts(
   bool isEdit = false,
   MacroContext? macros,
 }) {
+  final limits = layers.length == 1 && layers.contains(RegexLayer.display)
+      ? _displayLimits
+      : _defaultLimits;
   var out = text;
   for (final script in scripts) {
     if (!regexLayersOf(script).any(layers.contains)) continue;
     if (isEdit && script['runOnEdit'] != true) continue;
     if (depth != null && !_depthAllows(script, depth)) continue;
     if (!_placementAllows(script, placement)) continue;
-    out = _runScript(out, script, macros);
+    out = _runScript(out, script, macros, limits);
   }
   return out;
 }
@@ -99,7 +112,7 @@ String runRegexScripts(String text, List<Map<String, dynamic>>? scripts,
   var out = text;
   for (final s in scripts) {
     if (placement != null && !_placementAllows(s, placement)) continue;
-    out = _runScript(out, s, null);
+    out = _runScript(out, s, null, _defaultLimits);
   }
   return out;
 }
@@ -142,8 +155,8 @@ MacroContext _escapedMacros(MacroContext m) => MacroContext(
       lastCharMessage: _escapeRegex(m.lastCharMessage),
     );
 
-String _runScript(
-    String out, Map<String, dynamic> script, MacroContext? macros) {
+String _runScript(String out, Map<String, dynamic> script,
+    MacroContext? macros, _Limits limits) {
   if (script['disabled'] == true) return out;
   // C3：兼容旧编辑器键 pattern/replacement
   final findRaw = script['findRegex'] ?? script['find'] ?? script['pattern'];
@@ -155,8 +168,8 @@ String _runScript(
       '';
   if (replacement is! String ||
       findRaw.length > _maxPattern ||
-      replacement.length > _maxReplacement ||
-      out.length > _maxInput) {
+      replacement.length > limits.replacement ||
+      out.length > limits.input) {
     return out;
   }
   var find = findRaw;
@@ -200,7 +213,7 @@ String _runScript(
     for (final match in pattern.allMatches(out)) {
       final value = plain ? template : _expand(template, match, trims, macros);
       projectedLength += value.length - (match.end - match.start);
-      if (projectedLength > _maxOutput) return out;
+      if (projectedLength > limits.output) return out;
       result
         ..write(out.substring(end, match.start))
         ..write(value);

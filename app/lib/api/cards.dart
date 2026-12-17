@@ -802,6 +802,22 @@ extension ApiCards on ApiClient {
           String id, MultiCharacterMark mark) async =>
       updateCard(id, multiCharacterMarkPatch(mark));
 
+  /// 改一张卡的网页模式开关（`extensions.muse.web`），存为新修订。作品里的
+  /// 复制品各改各的。打开"允许联网资源"时 [WebCardSettings.hosts] 只能取卡里
+  /// 出现过的域名，别的会被去掉。
+  Future<WebCardSettings> setCardWebSettings(
+      String id, WebCardSettings settings) async {
+    final card = await getCard(id);
+    if (card.isEmpty) throw StateError('card not found: $id');
+    final known = cardResourceHosts(card).toSet();
+    final hosts = settings.network
+        ? [for (final h in settings.hosts) if (known.contains(h)) h]
+        : const <String>[];
+    final saved = settings.copyWith(hosts: hosts);
+    await updateCard(id, webCardSettingsPatch(saved));
+    return saved;
+  }
+
   /// 打开或关掉卡里的一条正则脚本（改脚本自己的 `disabled`），存为新修订。
   Future<void> setCardRegexScriptEnabled(String id,
       {required String source,

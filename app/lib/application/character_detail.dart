@@ -97,6 +97,25 @@ class CharacterDetailController extends ObservableState {
         await refresh();
       });
 
+  /// The card's web mode switches as stored (off when never set).
+  WebCardSettings get webSettings {
+    final data = card?.data;
+    return data == null ? WebCardSettings.off : readWebCardSettings(data);
+  }
+
+  /// What the card says about its web side: pages, scripts, hosts.
+  WebCardSignals? get webSignals {
+    final data = card?.data;
+    return data == null ? null : readWebCardSignals(data);
+  }
+
+  /// Saves web mode switches as a new revision of the card.
+  Future<void> setWebSettings(WebCardSettings settings) => _run(() async {
+        await api.setCardWebSettings(cardId, settings);
+        markChanged();
+        await refresh();
+      });
+
   /// 卡里带的正则脚本，顺序和运行顺序一致。
   List<CardRegexScript> get regexScripts {
     final data = card?.data;

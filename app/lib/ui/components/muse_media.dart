@@ -468,6 +468,11 @@ class MuseCharacterAvatar extends StatelessWidget {
   final double size;
   final int? maxCacheWidth;
 
+  /// A portrait: a rounded rectangle [size] wide and [height] tall, the
+  /// picture anchored at its top (faces), instead of a circle.
+  final double? height;
+  final double? radius;
+
   const MuseCharacterAvatar({
     super.key,
     required this.cardId,
@@ -476,6 +481,8 @@ class MuseCharacterAvatar extends StatelessWidget {
     this.fileVersion,
     this.size = 40,
     this.maxCacheWidth,
+    this.height,
+    this.radius,
   }) : assert(size > 0 && size < double.infinity);
 
   static const _darkColors = [
@@ -533,9 +540,10 @@ class MuseCharacterAvatar extends StatelessWidget {
     final source = file;
     final decodeWidth = (size * MediaQuery.devicePixelRatioOf(context)).ceil();
     final cacheWidth = math.min(decodeWidth, maxCacheWidth ?? decodeWidth);
+    final corner = radius;
     final fallback = DecoratedBox(
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
+        shape: corner == null ? BoxShape.circle : BoxShape.rectangle,
         color: (dark ? _darkColors : _lightColors)[index],
       ),
       child: Center(
@@ -560,9 +568,11 @@ class MuseCharacterAvatar extends StatelessWidget {
       image: true,
       excludeSemantics: true,
       label: name.trim(),
-      child: SizedBox.square(
-        dimension: size,
-        child: ClipOval(
+      child: SizedBox(
+        width: size,
+        height: height ?? size,
+        child: _AvatarClip(
+          radius: corner,
           child: source == null
               ? fallback
               : _VersionedMedia(
@@ -575,6 +585,9 @@ class MuseCharacterAvatar extends StatelessWidget {
                       width: cacheWidth,
                     ),
                     fit: BoxFit.cover,
+                    alignment: corner == null
+                        ? Alignment.center
+                        : Alignment.topCenter,
                     excludeFromSemantics: true,
                     frameBuilder: (context, image, frame, synchronous) {
                       if (frame == null) return fallback;
@@ -603,6 +616,18 @@ class MuseCharacterAvatar extends StatelessWidget {
       ),
     );
   }
+}
+
+class _AvatarClip extends StatelessWidget {
+  final double? radius;
+  final Widget child;
+  const _AvatarClip({required this.radius, required this.child});
+
+  @override
+  Widget build(BuildContext context) => switch (radius) {
+        null => ClipOval(child: child),
+        final r => ClipRRect(borderRadius: BorderRadius.circular(r), child: child),
+      };
 }
 
 /// A detail-page backdrop that takes its bounds from the parent.

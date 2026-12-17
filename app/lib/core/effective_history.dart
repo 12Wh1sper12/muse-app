@@ -4,7 +4,9 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 
+import 'chat/story_line.dart';
 import 'db/app_database.dart';
+import 'state_snapshot.dart';
 import 'turn_snapshot.dart';
 
 const effectiveHistoryDigestVersion = 2;
@@ -77,11 +79,20 @@ class EffectiveHistoryState {
   final int nonAppendRevision;
   final int length;
 
+  /// The last effective message before a mutation.
+  final String? lastId;
+
+  /// Every message of the line before a mutation, effective or not. Only a
+  /// captured state carries it; the state snapshot follows history with it.
+  final Set<String>? lineMessageIds;
+
   const EffectiveHistoryState({
     required this.revision,
     required this.digest,
     required this.nonAppendRevision,
     required this.length,
+    this.lastId,
+    this.lineMessageIds,
   });
 }
 
@@ -94,7 +105,22 @@ Future<EffectiveHistoryState> captureEffectiveHistoryState(
     '(session_id, story_line_id, revision) VALUES (?, ?, 0)',
     [sessionId, storyLineId],
   );
-  return readEffectiveHistoryState(db, sessionId, storyLineId);
+  final state = await readEffectiveHistoryState(db, sessionId, storyLineId);
+  final ids = await db.customSelect(
+    'SELECT id FROM messages WHERE session_id = ? AND story_line_id = ?',
+    variables: [
+      Variable.withString(sessionId),
+      Variable.withString(storyLineId)
+    ],
+  ).get();
+  return EffectiveHistoryState(
+    revision: state.revision,
+    digest: state.digest,
+    nonAppendRevision: state.nonAppendRevision,
+    length: state.length,
+    lastId: state.lastId,
+    lineMessageIds: {for (final row in ids) row.read<String>('id')},
+  );
 }
 
 Future<EffectiveHistoryState> readEffectiveHistoryState(
@@ -106,6 +132,7 @@ Future<EffectiveHistoryState> readEffectiveHistoryState(
     digest: effectiveHistoryDigest(history),
     nonAppendRevision: revisions.nonAppendRevision,
     length: history.length,
+    lastId: history.isEmpty ? null : history.last.id,
   );
 }
 
@@ -126,6 +153,9 @@ Future<EffectiveHistoryState> finalizeEffectiveHistoryMutation(AppDatabase db,
           effectiveHistoryDigest(history.take(before.length)) != before.digest);
   final nonAppendRevision =
       before.nonAppendRevision + (nonAppendChange ? 1 : 0);
+  if (historyChanged) {
+    await _followStateSnapshot(db, sessionId, storyLineId, history, before);
+  }
   if (changed) {
     final updated = await db.customUpdate(
       'UPDATE turn_story_revisions SET revision = revision + 1, non_append_revision = ? '
@@ -148,6 +178,68 @@ Future<EffectiveHistoryState> finalizeEffectiveHistoryMutation(AppDatabase db,
     nonAppendRevision: nonAppendRevision,
     length: history.length,
   );
+}
+
+/// The state follows the last effective message (TURN_COMMIT_CONTRACT §3).
+/// A message that is new, or still last, takes the current state as its
+/// snapshot. An older message that becomes last, after a delete or a version
+/// switch, brings its snapshot back. History without snapshots keeps the
+/// current state. Another story line's state lives in its own snapshot.
+Future<void> _followStateSnapshot(
+    AppDatabase db,
+    String sessionId,
+    String storyLineId,
+    List<Message> history,
+    EffectiveHistoryState before) async {
+  final known = before.lineMessageIds;
+  if (known == null || history.isEmpty) return;
+  final session = await (db.select(db.conversations)
+        ..where((t) => t.id.equals(sessionId)))
+      .getSingleOrNull();
+  if (session == null ||
+      decodeStoryLineState(session.storyLines).currentId != storyLineId) {
+    return;
+  }
+  final last = history.last;
+  if (last.id == before.lastId || !known.contains(last.id)) {
+    final provenance = withStateSnapshot(last.provenance, session.actorState);
+    if (provenance != last.provenance) {
+      await (db.update(db.messages)
+            ..where((t) =>
+                t.id.equals(last.id) &
+                t.sessionId.equals(sessionId) &
+                t.storyLineId.equals(storyLineId)))
+          .write(MessagesCompanion(provenance: Value(provenance)));
+    }
+    return;
+  }
+  final snapshot = stateSnapshotAt(history, history.length - 1);
+  if (snapshot == null || snapshot.state == session.actorState) return;
+  await (db.update(db.conversations)..where((t) => t.id.equals(sessionId)))
+      .write(ConversationsCompanion(actorState: Value(snapshot.state)));
+}
+
+/// A new version of [messageId] starts from the state before it, or from its
+/// own state when [inclusive] (continuing the message). Call this only on a
+/// turn's working copy: a failed turn discards it, and the commit lands the
+/// state with the new version.
+Future<void> rewindStateForVersion(AppDatabase db, String sessionId,
+    String storyLineId, String messageId,
+    {required bool inclusive}) async {
+  final session = await (db.select(db.conversations)
+        ..where((t) => t.id.equals(sessionId)))
+      .getSingleOrNull();
+  if (session == null ||
+      decodeStoryLineState(session.storyLines).currentId != storyLineId) {
+    return;
+  }
+  final history = await readEffectiveHistory(db, sessionId, storyLineId);
+  final index = history.indexWhere((m) => m.id == messageId);
+  if (index < 0) return;
+  final snapshot = stateSnapshotAt(history, inclusive ? index : index - 1);
+  if (snapshot == null || snapshot.state == session.actorState) return;
+  await (db.update(db.conversations)..where((t) => t.id.equals(sessionId)))
+      .write(ConversationsCompanion(actorState: Value(snapshot.state)));
 }
 
 final _historyMutationScopes = Object();

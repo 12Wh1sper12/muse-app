@@ -19,6 +19,7 @@
 /// - 对白引号不跨行（与酒馆正则的行内匹配一致）。
 library;
 
+import '../web/web_block.dart';
 import 'html_panel.dart';
 
 /// 六类引号（对白识别）
@@ -45,8 +46,10 @@ enum QuoteKind {
 /// 行内语义
 enum InlineSem { emphasis, strong, code }
 
-/// 块级类型；panel 是消息里的 HTML 面板（见 html_panel.dart）。
-enum BlockKind { paragraph, blockquote, codeBlock, panel }
+/// 块级类型；panel 是消息里的 HTML 面板（见 html_panel.dart）；web 是前端卡的
+/// 网页：代码围栏里的整页 HTML（见 `core/web/web_block.dart`），原文在
+/// [NarrativeBlock.codeText] 和 [NarrativeBlock.source]。
+enum BlockKind { paragraph, blockquote, codeBlock, panel, web }
 
 class QuotePair {
   final QuoteKind kind;
@@ -94,7 +97,7 @@ class NarrativeBlock {
   /// paragraph / blockquote 的行内段
   final List<NarrativeSegment> segments;
 
-  /// codeBlock 的原文（未做行内解析）
+  /// codeBlock / web 的原文（未做行内解析）
   final String codeText;
   final String codeLanguage;
 
@@ -107,7 +110,7 @@ class NarrativeBlock {
   /// panel：转好的面板项。
   final List<PanelNode> panel;
 
-  /// panel：这段 HTML 的原文，"查看源码"用。
+  /// panel / web：这段 HTML 的原文，"查看源码"用。
   final String source;
   const NarrativeBlock({
     required this.kind,
@@ -129,7 +132,7 @@ class NarrativeParseResult {
   /// 全部可见纯文本（不含语法标记，用于快速校验/无障碍）
   String get plainText => blocks
       .map((b) => switch (b.kind) {
-            BlockKind.codeBlock => b.codeText,
+            BlockKind.codeBlock || BlockKind.web => b.codeText,
             BlockKind.panel => _panelText(b.panel),
             _ => b.segments.map((s) => s.text).join(),
           })
@@ -197,11 +200,15 @@ class NarrativeParser {
           buf.add(lines[i]);
           i++;
         }
+        final code = buf.join('\n');
+        // 流式中围栏还没闭合时先按代码显示，定稿后才可能是网页。
+        final web = closed && isWebPageSource(code);
         blocks.add(NarrativeBlock(
-          kind: BlockKind.codeBlock,
-          codeText: buf.join('\n'),
+          kind: web ? BlockKind.web : BlockKind.codeBlock,
+          codeText: code,
           codeLanguage: fence.info,
           streamOpen: !closed,
+          source: web ? code : '',
         ));
         continue;
       }

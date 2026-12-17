@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../api.dart';
+import '../../models.dart' show ChatMessage;
+import '../../application/chat_session.dart' show MessageCompletion;
 import '../../application/chat_author_notes.dart';
 import '../../application/chat_configuration.dart';
 import '../../application/chat_reading_preferences.dart';
@@ -16,8 +18,10 @@ import '../chat/chat_message_actions.dart';
 import '../chat/chat_reading_view.dart';
 import '../chat/workspace_selector.dart';
 import '../settings/player_persona_page.dart';
+import '../muse_theme.dart';
 import '../theme/muse_shell_theme_data.dart';
 import '../theme/muse_shell_tokens.dart';
+import '../web/web_mode_host.dart';
 import 'game_backstage_sheet.dart';
 
 /// 游戏模式的聊天页：B 对话流（群聊，带头像和名字）加 C 幕后控制台
@@ -47,7 +51,7 @@ class GameChatPage extends StatelessWidget {
     this.readingPreferences,
   });
 
-  static const palette = MuseShellPalette.game;
+  static const palette = MuseShellPalette.gameChat;
 
   @override
   Widget build(BuildContext context) => MuseShellScope(
@@ -116,37 +120,50 @@ class GameChatPage extends StatelessWidget {
               child: Stack(
                 children: [
                   host.instrumentReader(
-                    ChatReadingView(
+                    WebModeHost(
                       key: ObjectKey(w),
-                      viewportKey: host.readerKey,
-                      tailEndKey: host.tailEndKey,
-                      workspace: w,
-                      look: ChatReadingLook.chat,
-                      pagePalette: true,
-                      onInspectWorldbooks: () => host.configure(w, true),
-                      onConfigureBindings: () =>
-                          host.configure(w, false, focusBindings: true),
-                      onProviderSettings: host.providerSettings,
-                      onUpgrade: host.upgradeIsolation,
-                      onRetainLegacy: host.retainLegacyIsolation,
-                      scroll: host.scroll,
-                      scale: scale,
-                      plain: host.plain,
-                      preferenceNotice: readingFeedback == null
-                          ? null
-                          : Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                              child: Text(
-                                readingFeedback,
-                                key: const Key('reading-result'),
-                                style: MuseShellType.caption
-                                    .copyWith(color: palette.ink2),
+                      api: api,
+                      child: ChatReadingView(
+                        key: ObjectKey(w),
+                        viewportKey: host.readerKey,
+                        tailEndKey: host.tailEndKey,
+                        workspace: w,
+                        look: ChatReadingLook.portrait,
+                        pagePalette: true,
+                        onInspectWorldbooks: () => host.configure(w, true),
+                        onConfigureBindings: () =>
+                            host.configure(w, false, focusBindings: true),
+                        onProviderSettings: host.providerSettings,
+                        onUpgrade: host.upgradeIsolation,
+                        onRetainLegacy: host.retainLegacyIsolation,
+                        scroll: host.scroll,
+                        scale: scale,
+                        plain: host.plain,
+                        preferenceNotice: readingFeedback == null
+                            ? null
+                            : Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 10),
+                                child: Text(
+                                  readingFeedback,
+                                  key: const Key('reading-result'),
+                                  style: MuseShellType.caption
+                                      .copyWith(color: palette.ink2),
+                                ),
                               ),
-                            ),
-                      quarantineActions: host.quarantineActions,
-                      userActions: host.messageActions,
-                      actions: (message) =>
-                          ChatReplyActions(workspace: w, message: message),
+                        quarantineActions: host.quarantineActions,
+                        userActions: (message) =>
+                            host.messageActions(message, editButton: true),
+                        // The version arrows sit at the reply's right edge;
+                        // 重写 / 继续写 are in the composer's ☰ menu.
+                        actions: (message) => Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: ChatReplyActions(
+                              workspace: w,
+                              message: message,
+                              parts: ChatReplyParts.versions),
+                        ),
+                      ),
                     ),
                   ),
                   Positioned.fill(
@@ -178,6 +195,13 @@ class GameChatPage extends StatelessWidget {
                 workspace: w,
                 composer: composer,
                 factor: host.factor,
+                flat: true,
+                leading: _OptionsMenu(
+                  workspace: w,
+                  onClose: host.leave,
+                  onAuthorNotes: () => host.authorNotes(w),
+                  onStoryLines: () => host.storyLines(expected: w),
+                ),
                 activeModelRouteListenable: host.activeModelRoute,
                 onCast: host.cast,
                 onTools: host.tools,
@@ -364,6 +388,129 @@ class GameChatPage extends StatelessWidget {
         ..hideCurrentSnackBar()
         ..showSnackBar(const SnackBar(content: Text('没能改发言方式，请等这一轮结束再试。')));
     }
+  }
+}
+
+/// The composer's ☰ menu, grouped and ordered as SillyTavern's options
+/// menu, with what Muse has: 关闭聊天; 作者注; 管理故事线 (its chat files);
+/// and, nearest the button, 重写 and 继续写 (or 续写) for the latest reply.
+class _OptionsMenu extends StatelessWidget {
+  final ChatWorkspace workspace;
+  final VoidCallback onClose, onAuthorNotes, onStoryLines;
+
+  const _OptionsMenu({
+    required this.workspace,
+    required this.onClose,
+    required this.onAuthorNotes,
+    required this.onStoryLines,
+  });
+
+  /// The latest reply, while nothing is being prepared or written.
+  static ChatMessage? _target(ChatWorkspace w) {
+    final state = w.chat?.state;
+    if (state == null ||
+        w.isPreview ||
+        state.preparingTurn ||
+        state.streamingIndex != null) {
+      return null;
+    }
+    final messages = state.messages;
+    final i =
+        messages.lastIndexWhere((m) => m.variant == null && !m.quarantined);
+    if (i < 0) return null;
+    final m = messages[i];
+    return m.isAssistant && m.messageId != null ? m : null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = MusePaletteTheme.of(context);
+    return PopupMenuButton<String>(
+      key: const Key('game-chat-options'),
+      tooltip: '选项',
+      icon: Icon(Icons.menu, size: 22, color: palette.ink3),
+      position: PopupMenuPosition.over,
+      constraints: const BoxConstraints(minWidth: 180),
+      color: Color.alphaBlend(
+          palette.ink.withValues(alpha: 0.06), palette.surface),
+      elevation: 8,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      style: IconButton.styleFrom(
+        minimumSize: const Size(44, 44),
+        visualDensity: VisualDensity.standard,
+      ),
+      onSelected: (value) {
+        switch (value) {
+          case 'close':
+            return onClose();
+          case 'notes':
+            return onAuthorNotes();
+          case 'story-lines':
+            return onStoryLines();
+        }
+        final chat = workspace.chat, message = _target(workspace);
+        if (chat == null || message == null) return;
+        switch (value) {
+          case 'regenerate':
+            chat.regenerate(message);
+          case 'continue':
+            chat.continueMessage(message);
+          case 'resume':
+            chat.resumePartialReply(message);
+        }
+      },
+      itemBuilder: (_) {
+        final message = _target(workspace);
+        final state = workspace.chat?.state;
+        final live = state != null;
+        final enabled = message != null &&
+            state != null &&
+            state.isVersionTarget(message) &&
+            state.canSwitchVersion(message);
+        final truncated = message != null &&
+            state?.completions[message.messageId] ==
+                MessageCompletion.truncated;
+        PopupMenuItem<String> item(
+                Key key, String value, IconData icon, String label,
+                {bool on = true}) =>
+            PopupMenuItem(
+              key: key,
+              value: value,
+              enabled: on,
+              child: Row(children: [
+                Icon(icon, size: 18, color: on ? palette.ink2 : palette.ink3),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: MuseTypography.body.copyWith(
+                          color: on ? palette.ink : palette.ink3)),
+                ),
+              ]),
+            );
+        return [
+          item(const Key('game-chat-close'), 'close', Icons.close, '关闭聊天'),
+          const PopupMenuDivider(),
+          item(const Key('game-chat-options-notes'), 'notes',
+              Icons.sticky_note_2_outlined, '作者注',
+              on: live),
+          const PopupMenuDivider(),
+          item(const Key('game-chat-options-story-lines'), 'story-lines',
+              Icons.folder_open_outlined, '管理故事线',
+              on: live),
+          const PopupMenuDivider(),
+          item(const Key('msg-regenerate'), 'regenerate', Icons.refresh,
+              '重写', on: enabled),
+          if (truncated)
+            item(const Key('msg-resume'), 'resume', Icons.east, '续写',
+                on: enabled)
+          else
+            item(const Key('msg-continue'), 'continue', Icons.east, '继续写',
+                on: enabled),
+        ];
+      },
+    );
   }
 }
 

@@ -21,6 +21,7 @@ dependencies:
   flutter_secure_storage: ^9.2.2    # API key 加密存储（避免 kelivo 明文坑）
   crypto: ^3.0.5                   # MD5（LocalHashEmbedder n-gram 哈希）
   file_picker: ^8.0.0              # 角色卡导入（JSON/PNG 文件选择）
+  flutter_inappwebview: 6.1.5
 
 dev_dependencies:
   analyzer: ^10.2.0                 # Dart AST for the history write guard
@@ -34,6 +35,11 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  # 网页模式的离线库副本（app/tool/web_libs/build.mjs 生成，许可文本在 licenses/）。
+  assets:
+    - assets/web_libs/
+    - assets/web_libs/licenses/
 
   # NarrativeText 内置字体（SIL OFL 1.1，可随包分发；许可文本在 assets/fonts/OFL-*.txt）。
   # P0-b：Debug 验证页与 Golden 基线使用，保证跨机渲染一致。
